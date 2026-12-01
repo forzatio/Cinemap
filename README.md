@@ -2,6 +2,8 @@
 
 La carte communautaire des lieux de tournage : les fans de cinéma épinglent les lieux où des scènes ont été tournées, comparent la scène du film avec le lieu aujourd'hui et modèrent le contenu ensemble.
 
+**Site : https://cinemap.work**
+
 ## Fonctionnalités
 
 - **Carte détaillée** jusqu'à l'échelle de la rue (MapLibre GL, tuiles vectorielles OpenFreeMap), regroupement des pins proches avec compteur.
