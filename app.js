@@ -40,21 +40,62 @@
   function show(view) { for (const v of ["vList", "vDetail", "vForm", "vMod", "vContact", "vAuth"]) $(v).classList.toggle("on", v === view); }
   const isOn = v => $(v).classList.contains("on");
 
+  /* ---------- Revenus : publicité et liens affiliés ---------- */
+  const PUB = (window.CINEMAP_CONFIG.publicite || {});
+  const AFF = (window.CINEMAP_CONFIG.affiliation || {});
+  const pubActive = !!(PUB.adsenseClient && /^ca-pub-\d+$/.test(PUB.adsenseClient));
+  if (pubActive) {
+    // Le message de consentement (RGPD) est affiché par la plateforme certifiée de Google, configurée dans AdSense.
+    const sc = document.createElement("script");
+    sc.async = true; sc.crossOrigin = "anonymous";
+    sc.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + encodeURIComponent(PUB.adsenseClient);
+    document.head.append(sc);
+  }
+  function blocPub(nom) {
+    const slot = PUB.blocs && PUB.blocs[nom];
+    if (!pubActive || !slot) return null;
+    const box = el("aside", "ad"); box.setAttribute("aria-label", "Publicité");
+    box.append(el("span", "ad-label", "Publicité"));
+    const ins = el("ins", "adsbygoogle");
+    ins.style.display = "block";
+    ins.dataset.adClient = PUB.adsenseClient; ins.dataset.adSlot = slot;
+    ins.dataset.adFormat = "auto"; ins.dataset.fullWidthResponsive = "true";
+    box.append(ins);
+    setTimeout(() => { try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch {} }, 0);
+    return box;
+  }
+  // Un seul bloc par fiche, réutilisé quand la fiche se redessine (évite de recharger l'annonce)
+  let pubFiche = { id: null, node: null };
+  function pubPourFiche(id) {
+    if (pubFiche.id !== id) pubFiche = { id, node: blocPub("fiche") };
+    return pubFiche.node;
+  }
+  function liensAffilies(d) {
+    const out = [];
+    if (AFF.getyourguide && d.ville) {
+      const a = el("a", null, `Visites et activités à ${d.ville} ↗`);
+      a.href = `https://www.getyourguide.fr/s/?q=${encodeURIComponent(d.ville)}&partner_id=${encodeURIComponent(AFF.getyourguide)}`;
+      out.push(a);
+    }
+    if (AFF.amazon) {
+      const a = el("a", null, `Voir « ${d.film} » ↗`);
+      a.href = `https://www.amazon.fr/s?k=${encodeURIComponent(d.film + (d.annee ? " " + d.annee : ""))}&tag=${encodeURIComponent(AFF.amazon)}`;
+      out.push(a);
+    }
+    for (const a of out) { a.target = "_blank"; a.rel = "sponsored noopener"; }
+    if (!out.length) return null;
+    const box = el("div", "affil");
+    const links = el("div", "links"); links.append(...out);
+    box.append(links, el("p", "small", "Liens affiliés : Cinemap peut toucher une commission sur tes achats, sans surcoût pour toi."));
+    return box;
+  }
+  { const p = blocPub("liste"); if (p) $("adListe").append(p); }
+
   /* ---------- Carte ---------- */
+  // Fond de carte : OpenFreeMap (tuiles vectorielles OpenStreetMap, gratuites, sans clé ni limite, usage commercial autorisé)
   const map = new maplibregl.Map({
     container: "map",
-    style: {
-      version: 8,
-      sources: {
-        fond: {
-          type: "raster",
-          tiles: ["a", "b", "c", "d"].map(s => `https://${s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png`),
-          tileSize: 256, maxzoom: 20,
-          attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
-        },
-      },
-      layers: [{ id: "fond", type: "raster", source: "fond" }],
-    },
+    style: "https://tiles.openfreemap.org/styles/dark",
     center: [10, 35], zoom: 1.6, maxZoom: 19, attributionControl: { compact: true },
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
@@ -66,6 +107,9 @@
     map.addLayer({ id: "clusters", type: "circle", source: "lieux", filter: ["has", "point_count"],
       paint: { "circle-color": "#e9b949", "circle-opacity": .9, "circle-stroke-color": "#121016", "circle-stroke-width": 2,
         "circle-radius": ["step", ["get", "point_count"], 12, 5, 16, 20, 22] } });
+    map.addLayer({ id: "cluster-count", type: "symbol", source: "lieux", filter: ["has", "point_count"],
+      layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Bold"], "text-size": 12, "text-allow-overlap": true },
+      paint: { "text-color": "#1a1408" } });
     map.addLayer({ id: "pins", type: "circle", source: "lieux", filter: ["!", ["has", "point_count"]],
       paint: { "circle-color": "#e0473c", "circle-radius": 7,
         "circle-stroke-color": "#121016", "circle-stroke-width": 2 } });
@@ -211,6 +255,12 @@
     if (authTab === "signup") pse = field("aPseudo", "Pseudo (affiché publiquement)", "text", "nickname");
     if (authTab !== "newpass") email = field("aEmail", "E-mail", "email", "email");
     if (authTab !== "reset") pw = field("aPass", authTab === "login" ? "Mot de passe" : "Mot de passe (8 caractères minimum)", "password", authTab === "login" ? "current-password" : "new-password");
+    if (authTab === "signup") {
+      const legal = el("p", "small");
+      const a = el("a", null, "politique de confidentialité"); a.href = "confidentialite.html"; a.target = "_blank";
+      legal.append(document.createTextNode("En créant un compte, tu acceptes la "), a, document.createTextNode("."));
+      f.append(legal);
+    }
     const err = el("p", "err"); err.setAttribute("role", "alert");
     const ok = el("p", "ok");
     const submit = el("button", "btn primary", { login: "Se connecter", signup: "Créer mon compte", reset: "Recevoir un lien", newpass: "Enregistrer" }[authTab]);
@@ -334,7 +384,11 @@
     box.replaceChildren(back, h2, slate);
     if (hiddenL.has(d.id)) box.append(el("p", "err", "Ce lieu a été retiré par la communauté : seuls les administrateurs le voient."));
     if (d.scene) box.append(el("p", "scene", d.scene));
-    box.append(buildPhotos(d), buildNotes(d), links, el("p", "by", d.auteur ? "Épinglé par " + pseudo(d.auteur) : "Lieu de départ de la carte"));
+    box.append(buildPhotos(d));
+    const pf = pubPourFiche(d.id); if (pf) box.append(pf);
+    box.append(buildNotes(d), links);
+    const aff = liensAffilies(d); if (aff) box.append(aff);
+    box.append(el("p", "by", d.auteur ? "Épinglé par " + pseudo(d.auteur) : "Lieu de départ de la carte"));
 
     if (me && (d.auteur === me || isAdmin)) {
       const del = el("button", "btn danger", "Retirer ce lieu"); del.type = "button"; del.style.justifySelf = "start";
@@ -348,18 +402,29 @@
   }
   function closeDetail() { selected = null; history.replaceState(null, "", location.pathname + location.search); show("vList"); renderList(); }
 
+  // Les fichiers sont supprimés avant les lignes : la règle de stockage vérifie le lien photo → lieu.
   async function purgeLieu(id) {
     const files = photos.filter(p => p.lieu_id === id).map(p => p.chemin);
+    if (files.length) { const r = await sb.storage.from("photos").remove(files); if (r.error) return false; }
     const { error } = await sb.from("lieux").delete().eq("id", id);
     if (error) return false;
-    if (files.length) await sb.storage.from("photos").remove(files);
     await reload(); return true;
   }
   async function purgePhoto(p) {
+    const r = await sb.storage.from("photos").remove([p.chemin]);
+    if (r.error) return false;
     const { error } = await sb.from("photos").delete().eq("id", p.id);
-    if (error) return false;
-    await sb.storage.from("photos").remove([p.chemin]);
-    return true;
+    return !error;
+  }
+  async function nettoyerStockage(btn, out) {
+    btn.disabled = true; out.textContent = "Recherche des fichiers orphelins…";
+    const { data, error } = await sb.rpc("fichiers_orphelins");
+    if (error) { out.textContent = "Le nettoyage a échoué."; btn.disabled = false; return; }
+    const noms = (data || []).map(x => typeof x === "string" ? x : Object.values(x)[0]);
+    if (!noms.length) { out.textContent = "Aucun fichier orphelin : le stockage est propre."; btn.disabled = false; return; }
+    for (let i = 0; i < noms.length; i += 100) await sb.storage.from("photos").remove(noms.slice(i, i + 100));
+    out.textContent = `${noms.length} fichier${noms.length > 1 ? "s" : ""} orphelin${noms.length > 1 ? "s" : ""} supprimé${noms.length > 1 ? "s" : ""}.`;
+    btn.disabled = false;
   }
 
   /* ---------- Photos ---------- */
@@ -727,6 +792,14 @@
     for (const n of decided) g2.append(noteCard(n, true));
     box.append(g2);
 
+    if (isAdmin) {
+      const g4 = el("div", "group"); g4.append(el("h3", null, "Stockage des photos · administrateurs"));
+      const out = el("p", "small", "Supprime les fichiers qui ne sont plus rattachés à aucune photo.");
+      const b = el("button", "btn", "Nettoyer le stockage"); b.type = "button"; b.style.justifySelf = "start";
+      b.onclick = () => nettoyerStockage(b, out);
+      g4.append(out, b); box.append(g4);
+    }
+
     if (isAdmin && (hiddenL.size || hiddenP.size)) {
       const g3 = el("div", "group"); g3.append(el("h3", null, "Retirés par la communauté · visible des administrateurs"));
       for (const id of hiddenL) {
@@ -771,14 +844,12 @@
     if (isAdmin) return renderInbox(box, back);
 
     box.replaceChildren(back, el("h2", null, "Nous contacter"), el("p", "small", "Une question, une idée, un problème ? Ton message n'est lu que par l'équipe Cinemap."));
-    if (!me) { const cta = el("button", "signin-cta", "Connecte-toi pour envoyer un message"); cta.type = "button"; cta.onclick = () => needAccount(); box.append(cta); return; }
-
     const f = el("form", "cform"); f.noValidate = true;
     const l1 = el("label", "small", "Sujet"); l1.htmlFor = "cSujet";
     const s1 = el("select"); s1.id = "cSujet"; for (const t of SUJETS) s1.append(new Option(t, t));
     const l2 = el("label", "small", "Message *"); l2.htmlFor = "cTexte";
     const t2 = el("textarea"); t2.id = "cTexte"; t2.maxLength = 2000; t2.placeholder = "Écris ton message…";
-    const l3 = el("label", "small", "E-mail pour te répondre (facultatif)"); l3.htmlFor = "cEmail";
+    const l3 = el("label", "small", me ? "E-mail pour te répondre (facultatif)" : "Ton e-mail, pour qu'on puisse te répondre *"); l3.htmlFor = "cEmail";
     const i3 = el("input"); i3.id = "cEmail"; i3.type = "email"; i3.maxLength = 120; i3.autocomplete = "email";
     if (session && session.user.email) i3.value = session.user.email;
     const err = el("p", "err"); err.setAttribute("role", "alert");
@@ -789,9 +860,10 @@
       e.preventDefault();
       const texte = t2.value.trim(), email = i3.value.trim();
       if (texte.length < 5) { err.textContent = "Ton message est vide ou trop court."; return; }
+      if (!me && !email) { err.textContent = "Indique ton e-mail pour qu'on puisse te répondre."; return; }
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = "Cette adresse e-mail ne semble pas valide."; return; }
       err.textContent = ""; ok.disabled = true; ok.textContent = "Envoi…";
-      const { error } = await sb.from("messages").insert({ sujet: s1.value, texte, email: email || null, auteur: me });
+      const { error } = await sb.from("messages").insert({ sujet: s1.value, texte, email: email || null, auteur: me || null });
       if (error) { err.textContent = "L'envoi a échoué. Réessaie dans un instant."; ok.disabled = false; ok.textContent = "Envoyer le message"; return; }
       await loadAll(); renderContact();
       const conf = $("contact").querySelector(".ok"); if (conf) conf.textContent = "Message envoyé, merci ! On te répond par e-mail si tu as laissé ton adresse.";

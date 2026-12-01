@@ -1,6 +1,24 @@
-// Connexion au projet Supabase « cinemap ».
-// La clé publishable est faite pour être publique : la sécurité repose sur les règles d'accès (RLS) de la base.
+// Configuration publique de Cinemap.
+// La clé publishable Supabase est faite pour être publique : la sécurité repose sur les règles d'accès (RLS) de la base.
 window.CINEMAP_CONFIG = {
   supabaseUrl: "https://fnehgpiufpunkjglhdfv.supabase.co",
   supabaseKey: "sb_publishable_vD1ObH9EmdqnYaW5P3PBKQ__UZz-qLu",
+
+  // ---------- Revenus ----------
+  // Laisser à null tant que le compte n'est pas validé : rien ne s'affiche.
+  publicite: {
+    // Google AdSense : identifiant éditeur « ca-pub-XXXXXXXXXXXXXXXX »
+    adsenseClient: null,
+    // Identifiants des blocs d'annonces créés dans AdSense (Annonces → Par bloc d'annonces)
+    blocs: {
+      liste: null, // sous la liste des lieux
+      fiche: null, // dans la fiche d'un lieu, après les photos
+    },
+  },
+  affiliation: {
+    // GetYourGuide (programme partenaires) : « partner_id » → lien « Visites et activités à <ville> »
+    getyourguide: null,
+    // Amazon Partenaires (amazon.fr) : « tag » se terminant par -21 → lien « Voir le film »
+    amazon: null,
+  },
 };

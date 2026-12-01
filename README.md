@@ -4,7 +4,7 @@ La carte communautaire des lieux de tournage : les fans de cinéma épinglent le
 
 ## Fonctionnalités
 
-- **Carte détaillée** jusqu'à l'échelle de la rue (MapLibre GL, fond OpenStreetMap / CARTO), regroupement des pins proches.
+- **Carte détaillée** jusqu'à l'échelle de la rue (MapLibre GL, tuiles vectorielles OpenFreeMap), regroupement des pins proches avec compteur.
 - **Recherche** par film, lieu, ville, réalisateur ou année.
 - **Fiche lieu** partageable (`#lieu-<id>`) : film, année, réalisation, lieu, scène, liens OpenStreetMap et Street View.
 - **Ajout communautaire** : recherche d'adresse (Nominatim), clic sur la carte ou coordonnées collées.
@@ -17,7 +17,9 @@ La carte communautaire des lieux de tournage : les fans de cinéma épinglent le
   - avec 70 % d'avis négatifs, la note est rejetée ;
   - l'auteur de la note et l'auteur du contenu visé ne peuvent pas voter (bloqué par la base) ;
   - les administrateurs peuvent restaurer ou supprimer définitivement un contenu retiré.
-- **Contact** : formulaire pour les membres, boîte de réception pour les administrateurs.
+- **Contact** : formulaire ouvert à tous (e-mail obligatoire sans compte), boîte de réception pour les administrateurs.
+- **Revenus** : emplacements publicitaires Google AdSense (liste et fiche) et liens affiliés GetYourGuide / Amazon, activés depuis `config.js`.
+- **Confidentialité** : page `confidentialite.html` (mentions légales, données, cookies, droits).
 
 ## Architecture
 
@@ -25,8 +27,10 @@ La carte communautaire des lieux de tournage : les fans de cinéma épinglent le
 index.html      structure de la page
 style.css       styles
 app.js          application (carte, données, comptes, modération)
-config.js       URL et clé publishable du projet Supabase
+config.js       Supabase, publicité et liens affiliés
+confidentialite.html   confidentialité et mentions légales
 supabase/migrations/   schéma SQL, règles d'accès, lieux de départ
+supabase/templates/    e-mails d'authentification en français
 ```
 
 Aucune étape de build : c'est un site statique, hébergeable sur GitHub Pages, Vercel ou Netlify.
@@ -34,7 +38,9 @@ Aucune étape de build : c'est un site statique, hébergeable sur GitHub Pages, 
 | Brique | Outil |
 |---|---|
 | Base de données, comptes, stockage des photos | [Supabase](https://supabase.com) (Postgres + RLS) |
-| Carte | [MapLibre GL JS](https://maplibre.org) 4.7.1, tuiles [CARTO](https://carto.com) sur données [OpenStreetMap](https://www.openstreetmap.org) |
+| Carte | [MapLibre GL JS](https://maplibre.org) 4.7.1, tuiles [OpenFreeMap](https://openfreemap.org) (données [OpenStreetMap](https://www.openstreetmap.org), gratuites, sans clé, usage commercial autorisé) |
+| E-mails d'authentification | SMTP [Brevo](https://www.brevo.com) (300 e-mails/jour en gratuit) |
+| Publicité | Google AdSense + message de consentement certifié de Google |
 | Recherche d'adresse | [Nominatim](https://nominatim.org) |
 
 ## Modèle de données
@@ -57,18 +63,39 @@ Les règles (RLS) garantissent que : tout le monde lit les lieux visibles ; seul
 1. Créer un projet Supabase et appliquer les fichiers de `supabase/migrations/` dans l'ordre.
 2. Renseigner l'URL et la clé publishable dans `config.js`.
 3. Dans Supabase → Authentication → URL Configuration, mettre l'adresse du site en **Site URL** et dans les **Redirect URLs**.
-4. Publier le dossier (GitHub Pages : Settings → Pages → branche `main`, dossier racine).
-5. Se créer un compte sur le site, puis se donner les droits d'administration :
+4. **E-mails** : sans SMTP personnalisé, Supabase n'envoie les e-mails qu'aux membres de l'équipe du projet. Avec Brevo :
+   - créer un compte Brevo, valider l'adresse d'expédition (ou le domaine), générer une clé SMTP (Paramètres → SMTP et API) ;
+   - Supabase → Authentication → Emails → SMTP Settings : activer Custom SMTP, hôte `smtp-relay.brevo.com`, port `587`, identifiant = login SMTP Brevo, mot de passe = clé SMTP, expéditeur = adresse validée, nom « Cinemap » ;
+   - Authentication → Emails → Templates : coller les modèles de `supabase/templates/` (l'objet est indiqué en tête de chaque fichier) ;
+   - Authentication → Rate Limits : relever la limite d'e-mails par heure selon le trafic attendu.
+5. Publier le dossier (GitHub Pages : Settings → Pages → branche `main`, dossier racine).
+6. Se créer un compte sur le site, puis se donner les droits d'administration :
    ```sql
    insert into public.admins (user_id)
    select id from auth.users where email = 'ton-adresse@exemple.fr';
    ```
 
+## Activer la publicité
+
+1. **Nom de domaine** : AdSense exige un site à la racine d'un domaine (pour le fichier `ads.txt`). Acheter un domaine, le brancher sur GitHub Pages (Settings → Pages → Custom domain), puis l'ajouter dans Supabase (Site URL et Redirect URLs).
+2. **AdSense** : créer un compte, ajouter le site et attendre la validation.
+3. **Consentement** : AdSense → Confidentialité et messages → Réglementations européennes : créer le message avec l'URL de `confidentialite.html`. Il est obligatoire pour diffuser des annonces aux visiteurs européens.
+4. **`ads.txt`** : créer à la racine du site le fichier fourni par AdSense.
+5. **`config.js`** : renseigner `adsenseClient` (`ca-pub-…`) et les identifiants des blocs `liste` et `fiche`.
+6. **Liens affiliés** (facultatif) : renseigner `affiliation.getyourguide` (partner_id) et `affiliation.amazon` (tag Amazon Partenaires).
+
+Tant que ces valeurs restent à `null`, aucun emplacement ne s'affiche.
+
+## Administration
+
+- **Modération** → « Nettoyer le stockage » supprime les photos qui ne sont plus rattachées à aucun lieu.
+- Les contenus retirés par la communauté restent visibles des administrateurs, qui peuvent les restaurer ou les supprimer définitivement.
+
 ## Limites connues
 
-- L'envoi d'e-mails intégré à Supabase est limité à quelques messages par heure : pour un lancement public, brancher un service SMTP (Brevo, Resend…).
-- Les tuiles CARTO gratuites sont réservées à un usage non commercial et limité ; au-delà, passer par une offre MapTiler, Stadia ou équivalent.
+- Les contenus retirés par la communauté gardent leurs fichiers jusqu'à leur suppression définitive par un administrateur.
 - Nominatim impose au plus une requête par seconde : la recherche ne part qu'au clic.
+- Le formulaire de contact est ouvert aux visiteurs : en cas de spam, ajouter un captcha (Cloudflare Turnstile, pris en charge par Supabase).
 
 ## Feuille de route
 

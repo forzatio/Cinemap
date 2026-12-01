@@ -262,3 +262,11 @@ header { flex-wrap: wrap; }
 .geo li button { width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; cursor: pointer; font-size: 13px; }
 .geo li button:hover { background: #241f2a; }
 .signin-cta { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; font: inherit; }
+
+/* Publicité et liens affiliés */
+.ad { margin: 0 16px 10px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 4px; min-height: 0; }
+.detail .ad { margin: 0; }
+.ad-label { font: 500 10px/1.4 var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.affil { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.foot { margin: 0; padding: 8px 16px 12px; font-size: 12px; }
+.foot a { color: var(--muted); }
