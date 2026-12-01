@@ -6,7 +6,7 @@ window.CINEMAP_CONFIG = {
 
   // Captcha Cloudflare Turnstile (clé de site, publique) affiché quand un visiteur choisit son pseudo.
   // À renseigner EN MÊME TEMPS que l'activation du captcha dans Supabase (Authentication → Attack Protection).
-  turnstileSiteKey: null,
+  turnstileSiteKey: "0x4AAAAAAGbaIuZbL_uR86dk",
 
   // ---------- Revenus ----------
   // Laisser à null tant que le compte n'est pas validé : rien ne s'affiche.
