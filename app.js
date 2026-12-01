@@ -213,11 +213,21 @@
     refreshMap(); updateBadges(); renderHeader();
   }
 
-  /* ---------- Comptes ---------- */
+  /* ---------- Identité : participation sans compte ---------- */
+  // Au premier geste (épingler, photo, note), le visiteur choisit un pseudo et reçoit une identité anonyme
+  // liée à son navigateur (Supabase « anonymous sign-in »). Les comptes e-mail restent possibles (administrateurs).
+  const TURNSTILE = window.CINEMAP_CONFIG.turnstileSiteKey || null;
+  const isAnon = () => !!(session && session.user && session.user.is_anonymous);
+  const ageHeures = () => session ? (Date.now() - new Date(session.user.created_at).getTime()) / 36e5 : 0;
+  let pendingAction = null;
+
   function renderHeader() {
-    $("authBtn").textContent = me ? "Se déconnecter" : "Se connecter";
-    $("userChip").hidden = !me;
-    $("userChip").textContent = me ? (profils[me] || "") + (isAdmin ? " · admin" : "") : "";
+    const chip = $("userChip");
+    chip.hidden = !me;
+    chip.textContent = me ? (profils[me] || "Mon pseudo") + (isAdmin ? " · admin" : "") : "";
+    chip.title = me ? "Changer de pseudo" : "";
+    $("authBtn").textContent = me && !isAnon() ? "Se déconnecter" : "Connexion";
+    $("authBtn").title = me && !isAnon() ? "" : "Connexion avec un compte e-mail (administrateurs)";
   }
 
   async function applySession(s) {
@@ -227,67 +237,98 @@
       isAdmin = !!(a.data);
     }
     await reload();
+    if (me && pendingAction) { const fn = pendingAction; pendingAction = null; fn(); }
   }
 
-  function needAccount(msg) {
-    show("vAuth"); renderAuth(msg || "Connecte-toi ou crée un compte pour participer.");
+  // Exécute l'action tout de suite si le visiteur a déjà une identité, sinon lui fait choisir un pseudo d'abord
+  function needIdentity(intro, then) {
+    if (me) { if (then) then(); return; }
+    pendingAction = then || null;
+    authTab = "identite"; selected = null; setPicking(false); clearDraft();
+    show("vAuth"); renderAuth(intro); refreshMap();
   }
 
-  let authTab = "login";
+  let turnstileScript = null;
+  function loadTurnstile() {
+    if (!turnstileScript) turnstileScript = new Promise((ok, ko) => {
+      const sc = document.createElement("script");
+      sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      sc.async = true; sc.onload = ok; sc.onerror = ko;
+      document.head.append(sc);
+    });
+    return turnstileScript;
+  }
+
+  let authTab = "identite";
   function renderAuth(intro) {
     const box = $("auth");
     const back = el("button", "back", "← Tous les lieux"); back.type = "button";
-    back.onclick = () => { show("vList"); render(); };
-    box.replaceChildren(back, el("h2", null, authTab === "signup" ? "Créer un compte" : authTab === "reset" ? "Mot de passe oublié" : authTab === "newpass" ? "Nouveau mot de passe" : "Se connecter"));
+    back.onclick = () => { pendingAction = null; show("vList"); render(); };
+    const titres = { identite: "Participer à Cinemap", pseudo: "Changer de pseudo", login: "Connexion", reset: "Mot de passe oublié", newpass: "Nouveau mot de passe" };
+    box.replaceChildren(back, el("h2", null, titres[authTab]));
     if (intro) box.append(el("p", "small", intro));
-    const tabs = el("div", "tabs");
-    if (authTab !== "newpass") {
-      for (const [k, lab] of [["login", "Connexion"], ["signup", "Inscription"]]) {
-        const b = el("button", "btn", lab); b.type = "button"; b.setAttribute("aria-selected", authTab === k ? "true" : "false");
-        b.onclick = () => { authTab = k; renderAuth(); };
-        tabs.append(b);
-      }
-      box.append(tabs);
-    }
+
     const f = el("form", "auth"); f.noValidate = true;
     const field = (id, label, type, ac) => { const l = el("label", null, label); l.htmlFor = id; const i = el("input"); i.id = id; i.type = type; if (ac) i.autocomplete = ac; f.append(l, i); return i; };
-    let pse, email, pw;
-    if (authTab === "signup") pse = field("aPseudo", "Pseudo (affiché publiquement)", "text", "nickname");
-    if (authTab !== "newpass") email = field("aEmail", "E-mail", "email", "email");
-    if (authTab !== "reset") pw = field("aPass", authTab === "login" ? "Mot de passe" : "Mot de passe (8 caractères minimum)", "password", authTab === "login" ? "current-password" : "new-password");
-    if (authTab === "signup") {
-      const legal = el("p", "small");
-      const a = el("a", null, "politique de confidentialité"); a.href = "confidentialite.html"; a.target = "_blank";
-      legal.append(document.createTextNode("En créant un compte, tu acceptes la "), a, document.createTextNode("."));
-      f.append(legal);
-    }
     const err = el("p", "err"); err.setAttribute("role", "alert");
     const ok = el("p", "ok");
-    const submit = el("button", "btn primary", { login: "Se connecter", signup: "Créer mon compte", reset: "Recevoir un lien", newpass: "Enregistrer" }[authTab]);
-    submit.type = "submit"; submit.style.justifySelf = "start";
-    f.append(err, ok, submit);
-    if (authTab === "login") {
-      const forgot = el("button", "signin-cta", "Mot de passe oublié ?"); forgot.type = "button";
-      forgot.onclick = () => { authTab = "reset"; renderAuth(); };
-      f.append(forgot);
+    let pse, email, pw, captchaToken = null, captchaBox = null;
+
+    if (authTab === "identite") {
+      f.append(el("p", "small", "Pas besoin de compte ni d'e-mail : choisis simplement un pseudo. Il signera tes lieux, photos et notes."));
+      pse = field("aPseudo", "Ton pseudo", "text", "nickname"); pse.maxLength = 40;
+      f.append(el("p", "small", "Ton identité est gardée dans ce navigateur. Si tu vides ses données ou changes d'appareil, tu ne pourras plus modifier tes contributions (elles restent en ligne)."));
+      if (TURNSTILE) {
+        captchaBox = el("div", "captcha"); f.append(captchaBox);
+        loadTurnstile().then(() => {
+          window.turnstile.render(captchaBox, { sitekey: TURNSTILE, language: "fr", callback: t => { captchaToken = t; }, "expired-callback": () => { captchaToken = null; } });
+        }).catch(() => { err.textContent = "La vérification anti-robot ne s'est pas chargée. Recharge la page."; });
+      }
+      const legal = el("p", "small");
+      const a = el("a", null, "politique de confidentialité"); a.href = "confidentialite.html"; a.target = "_blank";
+      legal.append(document.createTextNode("En participant, tu acceptes la "), a, document.createTextNode("."));
+      f.append(legal);
+    } else if (authTab === "pseudo") {
+      pse = field("aPseudo", "Nouveau pseudo", "text", "nickname"); pse.maxLength = 40; pse.value = profils[me] || "";
+    } else {
+      if (authTab !== "newpass") email = field("aEmail", "E-mail", "email", "email");
+      if (authTab !== "reset") pw = field("aPass", authTab === "login" ? "Mot de passe" : "Nouveau mot de passe (8 caractères minimum)", "password", authTab === "login" ? "current-password" : "new-password");
     }
+    const labels = { identite: "Continuer", pseudo: "Enregistrer", login: "Se connecter", reset: "Recevoir un lien", newpass: "Enregistrer" };
+    const submit = el("button", "btn primary", labels[authTab]); submit.type = "submit"; submit.style.justifySelf = "start";
+    f.append(err, ok, submit);
+    if (authTab === "identite") {
+      const lg = el("button", "signin-cta", "J'ai un compte e-mail"); lg.type = "button";
+      lg.onclick = () => { authTab = "login"; renderAuth(); }; f.append(lg);
+    } else if (authTab === "login") {
+      const forgot = el("button", "signin-cta", "Mot de passe oublié ?"); forgot.type = "button";
+      forgot.onclick = () => { authTab = "reset"; renderAuth(); }; f.append(forgot);
+    }
+
     f.onsubmit = async e => {
       e.preventDefault(); err.textContent = ""; ok.textContent = "";
       const redirect = location.origin + location.pathname;
       submit.disabled = true;
       try {
-        if (authTab === "login") {
+        if (authTab === "identite" || authTab === "pseudo") {
+          const p = pse.value.trim();
+          if (p.length < 2 || p.length > 40) throw { message: "Choisis un pseudo de 2 à 40 caractères." };
+          if (authTab === "pseudo") {
+            const { error } = await sb.from("profiles").update({ pseudo: p }).eq("id", me);
+            if (error) throw error;
+            profils[me] = p; show("vList"); render();
+          } else {
+            if (TURNSTILE && !captchaToken) throw { message: "Valide d'abord la vérification anti-robot." };
+            const opts = { data: { pseudo: p } };
+            if (captchaToken) opts.captchaToken = captchaToken;
+            const { error } = await sb.auth.signInAnonymously({ options: opts });
+            if (error) { if (captchaBox && window.turnstile) window.turnstile.reset(captchaBox); captchaToken = null; throw error; }
+            show("vList"); // la suite (pendingAction) se déclenche quand la session est appliquée
+          }
+        } else if (authTab === "login") {
           const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
           if (error) throw error;
           show("vList");
-        } else if (authTab === "signup") {
-          const p = pse.value.trim();
-          if (p.length < 2 || p.length > 40) throw { message: "Choisis un pseudo de 2 à 40 caractères." };
-          if (pw.value.length < 8) throw { message: "Le mot de passe doit faire au moins 8 caractères." };
-          const { data, error } = await sb.auth.signUp({ email: email.value.trim(), password: pw.value, options: { data: { pseudo: p }, emailRedirectTo: redirect } });
-          if (error) throw error;
-          if (data.session) show("vList");
-          else ok.textContent = "Compte créé ! Clique sur le lien reçu par e-mail pour le confirmer, puis connecte-toi.";
         } else if (authTab === "reset") {
           const { error } = await sb.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: redirect });
           if (error) throw error;
@@ -296,7 +337,7 @@
           if (pw.value.length < 8) throw { message: "Le mot de passe doit faire au moins 8 caractères." };
           const { error } = await sb.auth.updateUser({ password: pw.value });
           if (error) throw error;
-          authTab = "login"; show("vList"); setStatus("Mot de passe modifié.");
+          authTab = "identite"; show("vList"); setStatus("Mot de passe modifié.");
         }
       } catch (ex) { err.textContent = authMessage(ex); }
       submit.disabled = false;
@@ -307,16 +348,20 @@
     const m = (ex && ex.message) || "";
     if (/invalid login/i.test(m)) return "E-mail ou mot de passe incorrect.";
     if (/not confirmed/i.test(m)) return "Confirme d'abord ton adresse avec le lien reçu par e-mail.";
-    if (/already registered|already been registered/i.test(m)) return "Un compte existe déjà avec cette adresse.";
+    if (/anonymous sign-ins are disabled/i.test(m)) return "La participation sans compte n'est pas encore activée sur le serveur. Réessaie plus tard.";
+    if (/captcha/i.test(m)) return "La vérification anti-robot a échoué. Réessaie.";
     if (/rate limit/i.test(m)) return "Trop de tentatives : réessaie dans quelques minutes.";
     if (/valid email|invalid format/i.test(m)) return "Cette adresse e-mail ne semble pas valide.";
+    if (/pseudo_check|check constraint/i.test(m)) return "Choisis un pseudo de 2 à 40 caractères.";
     return m || "Une erreur est survenue. Réessaie.";
   }
 
   $("authBtn").onclick = async () => {
-    if (me) { await sb.auth.signOut(); show("vList"); return; }
-    authTab = "login"; selected = null; setPicking(false); clearDraft(); show("vAuth"); renderAuth(); refreshMap();
+    if (me && !isAnon()) { await sb.auth.signOut(); show("vList"); return; }
+    authTab = "login"; pendingAction = null; selected = null; setPicking(false); clearDraft(); show("vAuth");
+    renderAuth(isAnon() ? "Attention : te connecter avec un compte e-mail remplace ton identité actuelle dans ce navigateur." : null); refreshMap();
   };
+  $("userChip").onclick = () => { if (!me) return; authTab = "pseudo"; selected = null; setPicking(false); clearDraft(); show("vAuth"); renderAuth(); refreshMap(); };
 
   /* ---------- Liste ---------- */
   function filtered() {
@@ -485,8 +530,8 @@
       }
       tools.append(up);
     } else {
-      const cta = el("button", "signin-cta", "Connecte-toi pour ajouter des photos"); cta.type = "button";
-      cta.onclick = () => needAccount(); tools.append(cta);
+      const cta = el("button", "btn", "+ Ajouter une photo"); cta.type = "button";
+      cta.onclick = () => needIdentity("Choisis un pseudo pour ajouter tes photos.", () => openDetail(d.id, false)); tools.append(cta);
     }
     for (const target of [pf, pn].filter(Boolean).filter(p => me && (p.auteur === me || isAdmin))) {
       const rm = el("button", "linkbtn", target.type === "film" ? "Retirer la capture du film" : "Retirer la photo d'aujourd'hui"); rm.type = "button";
@@ -519,14 +564,14 @@
   }
 
   async function uploadPhoto(lieuId, kind, file) {
-    if (!me) throw new Error("Connecte-toi pour envoyer des photos.");
+    if (!me) throw new Error("Choisis d'abord un pseudo pour envoyer des photos.");
     const blob = await shrink(file);
     const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
     const chemin = `${me}/${crypto.randomUUID()}.${ext}`;
     const up = await sb.storage.from("photos").upload(chemin, blob, { contentType: blob.type || "image/jpeg", upsert: false });
     if (up.error) throw new Error("L'envoi de la photo a échoué.");
     const { data, error } = await sb.from("photos").insert({ lieu_id: lieuId, type: kind, chemin, auteur: me }).select().single();
-    if (error) { await sb.storage.from("photos").remove([chemin]); throw new Error("La photo n'a pas pu être enregistrée."); }
+    if (error) { await sb.storage.from("photos").remove([chemin]); throw new Error(/Limite atteinte/.test(error.message || "") ? error.message : "La photo n'a pas pu être enregistrée."); }
     return data.id;
   }
 
@@ -542,7 +587,7 @@
   $("fCoords").addEventListener("input", e => { const c = parseCoords(e.target.value); if (c) setDraft(c[0], c[1], false); });
 
   $("addBtn").onclick = () => {
-    if (!me) { needAccount("Connecte-toi pour épingler un lieu."); return; }
+    if (!me) { needIdentity("Choisis un pseudo pour épingler ton premier lieu.", () => $("addBtn").click()); return; }
     selected = null; form.reset(); $("fErr").textContent = ""; $("fGeoRes").replaceChildren(); clearDraft();
     show("vForm"); setPicking(true); refreshMap(); $("fGeo").focus();
   };
@@ -599,7 +644,7 @@
       await loadAll();
       openDetail(data.id, true);
       if (photoErr) { const m = document.querySelector("#detail .photos .err"); if (m) m.textContent = "Lieu épinglé, mais une photo n'a pas pu être envoyée : " + photoErr; }
-    } catch { err.textContent = "L'enregistrement a échoué. Vérifie les champs et réessaie."; }
+    } catch (ex) { err.textContent = ex && /Limite atteinte/.test(ex.message || "") ? ex.message : "L'enregistrement a échoué. Vérifie les champs et réessaie."; }
     btn.disabled = false; btn.textContent = "Épingler";
   });
 
@@ -613,12 +658,13 @@
     if (n.auteur === me) return "Tu as rédigé cette note : les autres membres décident.";
     if (targetAuthor(n) === me) return "Cette note porte sur ton contenu : tu ne peux pas la juger.";
     if (n.statut === "annulee") return "Cette note a été annulée.";
+    if (!isAdmin && ageHeures() < 24) return `Tu pourras donner ton avis dans ${Math.ceil(24 - ageHeures())} h (délai contre les votes multiples).`;
     return null;
   }
   const toRate = () => notes.filter(n => n.statut === "en_attente" && !voteBlock(n) && !myVote(n.id) && lieux.some(l => l.id === n.lieu_id) && !hiddenL.has(n.lieu_id));
 
   function updateBadges() {
-    const c = toRate().length, b = $("modBadge");
+    const c = toRate().length + (isAdmin ? hiddenL.size + hiddenP.size : 0), b = $("modBadge");
     b.hidden = !c; b.textContent = c;
     $("modBtn").setAttribute("aria-label", c ? `Modération, ${c} note${c > 1 ? "s" : ""} à évaluer` : "Modération");
     const u = isAdmin ? messages.filter(m => !m.lu).length : 0, ib = $("inboxBadge");
@@ -632,7 +678,7 @@
       ? sb.from("note_votes").delete().eq("note_id", n.id).eq("user_id", me)
       : sb.from("note_votes").upsert({ note_id: n.id, user_id: me, valeur: v });
     const { error } = await q;
-    if (error) { if (msgEl) msgEl.textContent = /propre note|ton contenu|annulée/.test(error.message) ? error.message : "Ton avis n'a pas pu être enregistré."; return; }
+    if (error) { if (msgEl) msgEl.textContent = /propre note|ton contenu|annulée|24 h/.test(error.message) ? error.message : "Ton avis n'a pas pu être enregistré."; return; }
     await loadAll();
     const after = (notes.find(x => x.id === n.id) || {}).statut;
     if (before !== "validee" && after === "validee" && MOTIFS[n.motif].retrait)
@@ -672,8 +718,7 @@
     const msg = el("p", "err"); msg.setAttribute("role", "status");
     const block = voteBlock(n);
     if (block === "connexion") {
-      const cta = el("button", "signin-cta", "Connecte-toi pour donner ton avis"); cta.type = "button";
-      cta.onclick = () => needAccount(); c.append(cta);
+      c.append(el("p", "small", "Pour éviter les votes multiples, il faut participer depuis au moins 24 h pour donner un avis."));
     } else if (block) c.append(el("p", "small", block));
     else {
       const row = el("div", "vote"); row.append(el("span", "small", "Cette note est-elle utile ?"));
@@ -713,10 +758,9 @@
     for (const n of pending) sec.append(noteCard(n, false));
     if (!pending.length) sec.append(el("p", "small", "Une erreur, un doublon, une photo problématique ? Propose une note : si assez de membres la jugent utile, elle s'applique."));
 
-    if (!me) return sec;
-    if (noteFormFor !== d.id) {
+    if (noteFormFor !== d.id || !me) {
       const b = el("button", "btn", "Proposer une note"); b.type = "button"; b.style.justifySelf = "start";
-      b.onclick = () => { noteFormFor = d.id; openDetail(d.id, false); };
+      b.onclick = () => needIdentity("Choisis un pseudo pour proposer une note.", () => { noteFormFor = d.id; openDetail(d.id, false); });
       sec.append(b); return sec;
     }
     const f = el("form", "nform"); f.noValidate = true;
@@ -750,7 +794,7 @@
         lieu_id: d.id, cible: isPhoto ? "photo" : "lieu", photo_id: isPhoto ? sel.value.slice(6) : null,
         motif: ms.value, texte, auteur: me,
       });
-      if (error) { err.textContent = "La note n'a pas pu être publiée."; ok.disabled = false; ok.textContent = "Publier la note"; return; }
+      if (error) { err.textContent = /Limite atteinte/.test(error.message || "") ? error.message : "La note n'a pas pu être publiée."; ok.disabled = false; ok.textContent = "Publier la note"; return; }
       noteFormFor = null; reload();
     };
     sec.append(f);
@@ -774,7 +818,8 @@
     const rate = toRate();
     const g1 = el("div", "group");
     g1.append(el("h3", null, `À évaluer · ${rate.length}`));
-    if (!me) { const cta = el("button", "signin-cta", "Connecte-toi pour évaluer les notes"); cta.type = "button"; cta.onclick = () => needAccount(); g1.append(cta); }
+    if (!me) g1.append(el("p", "small", "Participe (épingle un lieu, ajoute une photo ou une note) : tu pourras évaluer les notes 24 h plus tard."));
+    else if (!isAdmin && ageHeures() < 24) g1.append(el("p", "small", `Tu pourras évaluer les notes dans ${Math.ceil(24 - ageHeures())} h : ce délai empêche les votes multiples.`));
     else if (!rate.length) g1.append(el("p", "small", "Rien à évaluer pour l'instant. Merci pour ta vigilance !"));
     for (const n of rate) g1.append(noteCard(n, true));
     box.append(g1);

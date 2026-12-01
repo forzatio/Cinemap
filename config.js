@@ -4,6 +4,10 @@ window.CINEMAP_CONFIG = {
   supabaseUrl: "https://fnehgpiufpunkjglhdfv.supabase.co",
   supabaseKey: "sb_publishable_vD1ObH9EmdqnYaW5P3PBKQ__UZz-qLu",
 
+  // Captcha Cloudflare Turnstile (clé de site, publique) affiché quand un visiteur choisit son pseudo.
+  // À renseigner EN MÊME TEMPS que l'activation du captcha dans Supabase (Authentication → Attack Protection).
+  turnstileSiteKey: null,
+
   // ---------- Revenus ----------
   // Laisser à null tant que le compte n'est pas validé : rien ne s'affiche.
   publicite: {

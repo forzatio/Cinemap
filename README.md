@@ -9,7 +9,8 @@ La carte communautaire des lieux de tournage : les fans de cinéma épinglent le
 - **Fiche lieu** partageable (`#lieu-<id>`) : film, année, réalisation, lieu, scène, liens OpenStreetMap et Street View.
 - **Ajout communautaire** : recherche d'adresse (Nominatim), clic sur la carte ou coordonnées collées.
 - **Photos film / aujourd'hui** : comparateur avant-après à curseur, galerie, réduction des images à 1600 px avant l'envoi.
-- **Comptes** : inscription par e-mail et mot de passe, pseudo public, mot de passe oublié.
+- **Participation sans compte** : au premier geste, le visiteur choisit un pseudo et reçoit une identité anonyme liée à son navigateur (Supabase anonymous sign-in), protégée par un captcha Cloudflare Turnstile. Les comptes e-mail sont réservés aux administrateurs.
+- **Anti-abus côté serveur** : délai de 24 h avant de pouvoir voter, limites par jour (10 lieux, 20 photos, 5 notes, 5 messages), contenus retirés seulement masqués jusqu'à la décision d'un administrateur.
 - **Modération participative**, inspirée des Community Notes de X, appliquée **côté serveur** :
   - tout membre peut proposer une note (correction, doublon, lieu faux, contenu inapproprié, droits d'auteur, photo hors sujet) ;
   - les autres membres la jugent utile ou non ; il faut au moins 3 avis ;
@@ -63,13 +64,11 @@ Les règles (RLS) garantissent que : tout le monde lit les lieux visibles ; seul
 1. Créer un projet Supabase et appliquer les fichiers de `supabase/migrations/` dans l'ordre.
 2. Renseigner l'URL et la clé publishable dans `config.js`.
 3. Dans Supabase → Authentication → URL Configuration, mettre l'adresse du site en **Site URL** et dans les **Redirect URLs**.
-4. **E-mails** : sans SMTP personnalisé, Supabase n'envoie les e-mails qu'aux membres de l'équipe du projet. Avec Brevo :
-   - créer un compte Brevo, valider l'adresse d'expédition (ou le domaine), générer une clé SMTP (Paramètres → SMTP et API) ;
-   - Supabase → Authentication → Emails → SMTP Settings : activer Custom SMTP, hôte `smtp-relay.brevo.com`, port `587`, identifiant = login SMTP Brevo, mot de passe = clé SMTP, expéditeur = adresse validée, nom « Cinemap » ;
-   - Authentication → Emails → Templates : coller les modèles de `supabase/templates/` (l'objet est indiqué en tête de chaque fichier) ;
-   - Authentication → Rate Limits : relever la limite d'e-mails par heure selon le trafic attendu.
-5. Publier le dossier (GitHub Pages : Settings → Pages → branche `main`, dossier racine).
-6. Se créer un compte sur le site, puis se donner les droits d'administration :
+4. **Participation sans compte** : Supabase → Authentication → Sign In / Providers → activer **Allow anonymous sign-ins**.
+5. **Captcha** (recommandé) : créer un widget Cloudflare Turnstile (gratuit) pour le domaine du site ; mettre la clé secrète dans Supabase → Authentication → Attack Protection (Turnstile), et la clé de site dans `turnstileSiteKey` de `config.js`. Les deux doivent être activés ensemble.
+6. **E-mails** : seuls les administrateurs ont un compte e-mail. Le service d'envoi intégré de Supabase suffit tant qu'ils font partie de l'équipe du projet. Pour ouvrir des comptes e-mail au public plus tard, brancher un SMTP (Brevo, modèles dans `supabase/templates/`).
+7. Publier le dossier (GitHub Pages : Settings → Pages → branche `main`, dossier racine).
+8. Créer son compte administrateur (Supabase → Authentication → Users → Add user, avec « Auto confirm »), puis lui donner les droits :
    ```sql
    insert into public.admins (user_id)
    select id from auth.users where email = 'ton-adresse@exemple.fr';
