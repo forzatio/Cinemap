@@ -12,7 +12,7 @@ window.CINEMAP_CONFIG = {
   // Laisser à null tant que le compte n'est pas validé : rien ne s'affiche.
   publicite: {
     // Google AdSense : identifiant éditeur « ca-pub-XXXXXXXXXXXXXXXX »
-    adsenseClient: null,
+    adsenseClient: "ca-pub-9600548393771742",
     // Identifiants des blocs d'annonces créés dans AdSense (Annonces → Par bloc d'annonces)
     blocs: {
       liste: null, // sous la liste des lieux

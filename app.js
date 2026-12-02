@@ -44,7 +44,7 @@
   const PUB = (window.CINEMAP_CONFIG.publicite || {});
   const AFF = (window.CINEMAP_CONFIG.affiliation || {});
   const pubActive = !!(PUB.adsenseClient && /^ca-pub-\d+$/.test(PUB.adsenseClient));
-  if (pubActive) {
+  if (pubActive && !document.querySelector('script[src*="adsbygoogle.js"]')) {
     // Le message de consentement (RGPD) est affiché par la plateforme certifiée de Google, configurée dans AdSense.
     const sc = document.createElement("script");
     sc.async = true; sc.crossOrigin = "anonymous";
