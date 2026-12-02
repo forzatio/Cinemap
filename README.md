@@ -30,6 +30,8 @@ La carte communautaire des lieux de tournage : les fans de cinéma épinglent le
 index.html      structure de la page
 style.css       styles
 app.js          application (carte, données, comptes, modération)
+scripts/        générateur des pages statiques et leur feuille de style
+og.png          image d'aperçu pour les partages
 config.js       Supabase, publicité et liens affiliés
 confidentialite.html   confidentialité et mentions légales
 supabase/migrations/   schéma SQL, règles d'accès, lieux de départ
@@ -45,6 +47,17 @@ Aucune étape de build : c'est un site statique, hébergeable sur GitHub Pages, 
 | E-mails d'authentification | SMTP [Brevo](https://www.brevo.com) (300 e-mails/jour en gratuit) |
 | Publicité | Google AdSense + message de consentement certifié de Google |
 | Recherche d'adresse | [Nominatim](https://nominatim.org) |
+
+## Pages indexables et publication
+
+Le site est publié par GitHub Actions (`.github/workflows/publier.yml`) à chaque modification et toutes les heures :
+`scripts/build-site.mjs` lit les données publiques de Supabase et génère, en plus de la carte :
+
+- une page par lieu : `/lieu/<film-lieu-xxxx>/` (scène, photos, itinéraire, données structurées schema.org) ;
+- une page par film : `/film/<titre-annee>/` et par ville : `/ville/<ville-pays>/` ;
+- l'index `/lieux/`, `sitemap.xml`, `robots.txt` et une page 404.
+
+Test en local avec des données d'exemple : `node scripts/build-site.mjs --fixture donnees.json --out /tmp/site`.
 
 ## Modèle de données
 

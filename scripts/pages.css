@@ -1,0 +1,69 @@
+/* Cinemap — pages de contenu (lieux, films, villes). Même univers que la carte : salle obscure, lumière du projecteur. */
+:root {
+  --bg: #121016;
+  --panel: #1b1820;
+  --line: #2e2935;
+  --ink: #ece6dc;
+  --muted: #9a9199;
+  --accent: #e9b949;
+  --pin: #e0473c;
+  --font-display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.brand { font: 800 30px/1 var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); text-decoration: none; }
+.top nav { display: flex; gap: 18px; }
+.top nav a { color: var(--ink); text-decoration: none; font-size: 15px; }
+.top nav a:hover { color: var(--accent); }
+
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px 20px 56px; display: grid; gap: 18px; }
+.crumbs { font: 13px/1.5 var(--font-mono); color: var(--muted); }
+.crumbs a { color: var(--muted); }
+.eyebrow { margin: 0; font: 500 12px/1.4 var(--font-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--accent); }
+h1 { font: 800 clamp(38px, 7vw, 60px)/1 var(--font-display); margin: 0; text-wrap: balance; letter-spacing: .01em; }
+h2 { font: 800 28px/1.1 var(--font-display); margin: 18px 0 4px; letter-spacing: .02em; }
+h3 { font: 600 20px/1.2 var(--font-display); margin: 14px 0 6px; letter-spacing: .03em; }
+h3 a { color: var(--ink); }
+p { margin: 0; max-width: 65ch; }
+.lede { font-size: 18px; color: var(--ink); }
+.muted { color: var(--muted); font-size: 14px; }
+article.lieu { display: grid; gap: 12px; }
+
+.slate { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; max-width: 520px; }
+.slate .bar { height: 14px; background: repeating-linear-gradient(-45deg, var(--ink) 0 12px, var(--bg) 12px 24px); }
+.slate dl { margin: 0; display: grid; grid-template-columns: auto 1fr; }
+.slate dt, .slate dd { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); }
+.slate dt { font: 500 11px/1.9 var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border-right: 1px solid var(--line); }
+.slate dd { font-family: var(--font-mono); font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.photos figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.photos img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
+.photos figcaption { font: 500 12px/1.6 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 10px; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; color: var(--ink); text-decoration: none; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #1a1408; font-weight: 600; }
+
+.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cards a { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--pin); border-radius: 8px; background: var(--panel); text-decoration: none; }
+.cards a:hover { border-left-color: var(--accent); }
+.cards .t { color: var(--ink); font-weight: 600; }
+.cards .s { color: var(--muted); font-size: 14px; }
+.tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.tags a { display: inline-block; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; font-size: 14px; }
+.tags a:hover { border-color: var(--accent); color: var(--accent); }
+
+.foot { border-top: 1px solid var(--line); padding: 18px 20px 28px; color: var(--muted); font-size: 14px; display: grid; gap: 6px; justify-items: center; text-align: center; }
+.foot a { color: var(--muted); }

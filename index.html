@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cinemap</title>
 <meta name="description" content="La carte communautaire des lieux de tournage : épingle les lieux de tes films préférés et compare la scène avec le lieu aujourd'hui.">
+<link rel="canonical" href="https://cinemap.work/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Cinemap">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Cinemap — la carte communautaire des lieux de tournage">
+<meta property="og:description" content="Épingle les lieux de tournage de tes films préférés et compare la scène avec le lieu aujourd'hui.">
+<meta property="og:url" content="https://cinemap.work/">
+<meta property="og:image" content="https://cinemap.work/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -39,7 +48,7 @@
       <p class="status" id="status">Chargement des lieux…</p>
       <ol class="list" id="list"></ol>
       <div id="adListe"></div>
-      <p class="foot"><a href="confidentialite.html">Confidentialité et mentions légales</a></p>
+      <p class="foot"><a href="/lieux/">Index des lieux, films et villes</a> · <a href="confidentialite.html">Confidentialité et mentions légales</a></p>
     </section>
 
     <section class="view" id="vDetail" aria-label="Fiche du lieu">
@@ -100,5 +109,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
+<noscript><p style="padding:16px">Cinemap fonctionne avec JavaScript. Tu peux aussi parcourir <a href="/lieux/">l'index des lieux de tournage</a>.</p></noscript>
 </body>
 </html>

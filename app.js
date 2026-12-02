@@ -4,6 +4,10 @@
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const norm = s => (s || "").toString().normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  // Même calcul que scripts/build-site.mjs : adresse de la page publique d'un lieu
+  const slugify = s => (s || "").toString().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/&/g, " et ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const lieuSlug = d => `${slugify(`${d.film} ${d.lieu}`).slice(0, 70).replace(/-+$/, "")}-${d.id.slice(0, 4)}`;
   const fmtDate = iso => { try { return new Date(iso).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }); } catch { return iso || ""; } };
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -424,6 +428,10 @@
     osm.href = `https://www.openstreetmap.org/?mlat=${d.lat}&mlon=${d.lng}#map=18/${d.lat}/${d.lng}`; osm.target = "_blank"; osm.rel = "noopener";
     const gm = el("a", null, "Street View ↗");
     gm.href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${d.lat},${d.lng}`; gm.target = "_blank"; gm.rel = "noopener";
+    const pg = el("a", null, "Page du lieu ↗");
+    pg.href = `/lieu/${lieuSlug(d)}/`; pg.target = "_blank"; pg.rel = "noopener";
+    pg.title = "Page à partager, avec la scène, les photos et l'itinéraire";
+    links.prepend(pg);
     links.append(osm, gm);
 
     box.replaceChildren(back, h2, slate);
