@@ -8,6 +8,10 @@ window.CINEMAP_CONFIG = {
   // À renseigner EN MÊME TEMPS que l'activation du captcha dans Supabase (Authentication → Attack Protection).
   turnstileSiteKey: "0x4AAAAAAGbaIuZbL_uR86dk",
 
+  // Mesure d'audience Cloudflare Web Analytics (sans cookie) : jeton du site, public.
+  // Laisser à null pour désactiver. Ajouté à toutes les pages au moment de la publication.
+  cloudflareAnalyticsToken: "dee0cd67f39741079ccbb70ffaca7ceb",
+
   // ---------- Revenus ----------
   // Laisser à null tant que le compte n'est pas validé : rien ne s'affiche.
   publicite: {

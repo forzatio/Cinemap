@@ -35,7 +35,8 @@ async function lireConfig() {
   const url = src.match(/supabaseUrl:\s*"([^"]+)"/)[1];
   const key = src.match(/supabaseKey:\s*"([^"]+)"/)[1];
   const ads = (src.match(/adsenseClient:\s*"([^"]+)"/) || [])[1] || null;
-  return { url, key, ads };
+  const cfToken = (src.match(/cloudflareAnalyticsToken:\s*"([^"]+)"/) || [])[1] || null;
+  return { url, key, ads, cfToken };
 }
 
 async function chargerDonnees(cfg) {
@@ -52,6 +53,12 @@ async function chargerDonnees(cfg) {
 }
 
 /* ---------- Gabarit ---------- */
+// Balise de mesure d'audience (Cloudflare Web Analytics, sans cookie), ajoutée à chaque page si un jeton est configuré
+let BEACON = "";
+const beacon = token => token && /^[a-f0-9]{32}$/i.test(token)
+  ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${token}"}'></script>`
+  : "";
+
 function page({ titre, description, chemin, image, contenu, donneesStructurees = [], ads }) {
   const url = SITE + chemin;
   const img = image || `${SITE}/og.png`;
@@ -90,6 +97,7 @@ ${contenu}
   <p><a href="/">Cinemap</a>, la carte communautaire des lieux de tournage. Tu connais un lieu ? <a href="/">Épingle-le sur la carte</a>.</p>
   <p><a href="/confidentialite.html">Confidentialité et mentions légales</a></p>
 </footer>
+${BEACON}
 </body>
 </html>
 `;
@@ -238,6 +246,13 @@ async function main() {
   await mkdir(OUT, { recursive: true });
   for (const f of STATIC) await cp(join(ROOT, f), join(OUT, f)).catch(() => console.warn(`(absent) ${f}`));
   await cp(join(ROOT, "scripts", "pages.css"), join(OUT, "pages.css"));
+  BEACON = beacon(cfg.cfToken);
+  if (BEACON) {
+    for (const f of ["index.html", "confidentialite.html"]) {
+      const p = join(OUT, f);
+      await writeFile(p, (await readFile(p, "utf8")).replace("</body>", `${BEACON}\n</body>`));
+    }
+  }
 
   const ecrire = async (chemin, html) => { const dir = join(OUT, chemin); await mkdir(dir, { recursive: true }); await writeFile(join(dir, "index.html"), html); };
   const urls = [{ loc: "/", lastmod: null }, { loc: "/lieux/", lastmod: null }];
