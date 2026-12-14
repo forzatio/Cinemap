@@ -8,6 +8,7 @@
 import { readFile, writeFile, mkdir, cp, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GUIDES } from "./guides.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = "https://cinemap.work";
@@ -88,14 +89,14 @@ ${donneesStructurees.map(jsonld).join("\n")}
 <body>
 <header class="top">
   <a class="brand" href="/">Cinemap</a>
-  <nav><a href="/">La carte</a><a href="/lieux/">Tous les lieux</a></nav>
+  <nav><a href="/">La carte</a><a href="/lieux/">Tous les lieux</a><a href="/guides/">Guides</a><a href="/a-propos/">À propos</a></nav>
 </header>
 <main class="wrap">
 ${contenu}
 </main>
 <footer class="foot">
   <p><a href="/">Cinemap</a>, la carte communautaire des lieux de tournage. Tu connais un lieu ? <a href="/">Épingle-le sur la carte</a>.</p>
-  <p><a href="/confidentialite.html">Confidentialité et mentions légales</a></p>
+  <p><a href="/guides/">Guides</a> · <a href="/a-propos/">À propos</a> · <a href="/#contact">Contact</a> · <a href="/confidentialite.html">Confidentialité et mentions légales</a></p>
 </footer>
 ${BEACON}
 </body>
@@ -127,7 +128,12 @@ function pageLieu(d, ctx) {
 
   const memeFilm = ctx.lieux.filter(x => x.id !== d.id && filmSlug(x) === filmSlug(d));
   const memeVille = ctx.lieux.filter(x => x.id !== d.id && d.ville && villeSlug(x) === villeSlug(d)).slice(0, 12);
-  const photosHtml = [pf, pn].filter(Boolean).map(p => `<figure><img src="${ctx.photoUrl(p.chemin)}" alt="${esc(p.type === "film" ? `${d.lieu} dans ${d.film}` : `${d.lieu} aujourd'hui`)}" loading="lazy" width="800" height="500"><figcaption>${p.type === "film" ? "Dans le film" : "Aujourd'hui"}</figcaption></figure>`).join("");
+  const figure = (p, i) => `<figure><img src="${ctx.photoUrl(p.chemin)}" alt="${esc(p.type === "film" ? `${d.lieu} dans ${d.film}` : `${d.lieu} aujourd'hui, photo de ${ctx.pseudo(p.auteur)}`)}" loading="lazy" width="800" height="500"><figcaption>${p.type === "film" ? "Dans le film" : "Aujourd'hui"} · ${esc(ctx.pseudo(p.auteur))}</figcaption></figure>`;
+  const photosHtml = [pf, pn].filter(Boolean).map(figure).join("");
+  const autres = ps.filter(p => p !== pf && p !== pn);
+  const visiteurs = new Set(ps.filter(p => p.type === "aujourdhui").map(p => p.auteur)).size;
+  const galerieHtml = autres.length ? `<h2>Les photos des visiteurs</h2><p class="muted">${ps.length} photos partagées${visiteurs > 1 ? ` par ${visiteurs} visiteurs` : ""}. Tu y es allé ? <a href="/#lieu-${d.id}">Ajoute la tienne</a>.</p><div class="photos mini">${autres.map(figure).join("")}</div>` : "";
+  const guides = ctx.guidesDe(d.id);
   const osm = `https://www.openstreetmap.org/?mlat=${d.lat}&mlon=${d.lng}#map=17/${d.lat}/${d.lng}`;
   const iti = `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}`;
 
@@ -147,10 +153,12 @@ ${fil(crumbs)}
   </dl></div>
   <h2>La scène</h2>
   <p>${esc(intro)}</p>
-  ${photosHtml ? `<h2>Le film et aujourd'hui</h2><div class="photos">${photosHtml}</div>` : ""}
+  ${photosHtml ? `<h2>Le film et aujourd'hui</h2><div class="photos">${photosHtml}</div>` : `<p class="muted">Pas encore de photo de ce lieu. Tu y es allé ? <a href="/#lieu-${d.id}">Ajoute la tienne sur la carte</a>.</p>`}
+  ${galerieHtml}
   <h2>S'y rendre</h2>
   <p>${esc(lieuComplet)}.</p>
   <p class="actions"><a class="btn primary" href="/#lieu-${d.id}">Voir sur la carte Cinemap</a><a class="btn" href="${iti}" rel="noopener">Itinéraire</a><a class="btn" href="${osm}" rel="noopener">OpenStreetMap</a></p>
+  ${guides.length ? `<p>À découvrir aussi dans ${guides.map(g => `le guide <a href="/guides/${g.slug}/">${esc(g.titre)}</a>`).join(" et ")}.</p>` : ""}
   ${d.auteur ? `<p class="muted">Lieu ajouté par ${esc(ctx.pseudo(d.auteur))}.</p>` : ""}
 </article>
 ${memeFilm.length ? `<section><h2>Autres lieux de tournage de « ${esc(d.film)} »</h2><ul class="cards">${memeFilm.map(carteLieu).join("")}</ul></section>` : ""}
@@ -161,7 +169,7 @@ ${memeVille.length ? `<section><h2>Autres lieux de tournage à ${esc(d.ville)}</
     name: d.lieu, description: intro, url: `${SITE}/lieu/${lieuSlug(d)}/`,
     geo: { "@type": "GeoCoordinates", latitude: +d.lat, longitude: +d.lng },
     address: { "@type": "PostalAddress", ...(d.ville ? { addressLocality: d.ville } : {}), ...(d.pays ? { addressCountry: d.pays } : {}) },
-    ...(pf || pn ? { image: [pf, pn].filter(Boolean).map(p => ctx.photoUrl(p.chemin)) } : {}),
+    ...(ps.length ? { image: ps.slice(0, 10).map(p => ctx.photoUrl(p.chemin)) } : {}),
     subjectOf: { "@type": "Movie", name: d.film, ...(d.annee ? { dateCreated: String(d.annee) } : {}), ...(d.realisateur ? { director: { "@type": "Person", name: d.realisateur } } : {}) },
   };
   return page({ titre, description, chemin: `/lieu/${lieuSlug(d)}/`, image: pf ? ctx.photoUrl(pf.chemin) : pn ? ctx.photoUrl(pn.chemin) : null, contenu, donneesStructurees: [place, breadcrumbLd(crumbs)], ads: ctx.ads });
@@ -227,6 +235,98 @@ ${sansVille.length ? `<section><h2>Autres lieux</h2><ul class="cards">${sansVill
   return page({ titre: "Tous les lieux de tournage de films | Cinemap", description: `L'index des ${ctx.lieux.length} lieux de tournage de Cinemap, classés par pays, ville et film.`, chemin: "/lieux/", contenu, ads: ctx.ads });
 }
 
+/* ---------- Guides ---------- */
+const dateFr = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+function pageGuide(g, ctx) {
+  const etapes = g.etapes.map(e => ({ ...e, d: ctx.lieux.find(l => l.id === e.id) })).filter(e => e.d);
+  const crumbs = [["Cinemap", "/"], ["Guides", "/guides/"], [g.titre, null]];
+  const blocs = etapes.map((e, i) => {
+    const d = e.d, ps = ctx.photosDe(d.id);
+    const ph = ps.find(p => p.type === "aujourdhui") || ps.find(p => p.type === "film");
+    return `<section class="etape">
+  <p class="eyebrow">Étape ${i + 1} · ${esc([d.ville, d.pays].filter(Boolean).join(", "))}</p>
+  <h2><a href="/lieu/${lieuSlug(d)}/">${esc(d.lieu)}</a></h2>
+  <p class="lede">« ${esc(d.film)} »${d.annee ? ` (${d.annee})` : ""}${d.realisateur ? `, de ${esc(d.realisateur)}` : ""}</p>
+  ${ph ? `<figure class="une"><img src="${ctx.photoUrl(ph.chemin)}" alt="${esc(`${d.lieu}, lieu de tournage de ${d.film}`)}" loading="lazy" width="800" height="500"><figcaption>${ph.type === "film" ? "Dans le film" : "Aujourd'hui"} · photo de ${esc(ctx.pseudo(ph.auteur))}</figcaption></figure>` : ""}
+  ${e.texte.map(t => `<p>${esc(t)}</p>`).join("\n  ")}
+  ${e.pratique ? `<p class="pratique"><strong>En pratique</strong> ${esc(e.pratique)}</p>` : ""}
+  <p class="actions"><a class="btn" href="/lieu/${lieuSlug(d)}/">La fiche du lieu</a><a class="btn" href="/#lieu-${d.id}">Sur la carte</a><a class="btn" href="https://www.google.com/maps/dir/?api=1&amp;destination=${d.lat},${d.lng}" rel="noopener">Itinéraire</a></p>
+</section>`;
+  }).join("\n");
+  const autres = GUIDES.filter(x => x.slug !== g.slug);
+  const contenu = `
+${fil(crumbs)}
+<article class="guide">
+  <p class="eyebrow">Guide · ${etapes.length} lieux</p>
+  <h1>${esc(g.titre)}</h1>
+  <p class="muted">Par l'équipe Cinemap · mis à jour le ${dateFr(g.maj)}</p>
+  ${g.intro.map(t => `<p class="lede">${esc(t)}</p>`).join("\n  ")}
+  <ol class="sommaire">${etapes.map(e => `<li>${esc(e.d.lieu)} <span class="muted">· « ${esc(e.d.film)} »</span></li>`).join("")}</ol>
+  ${blocs}
+  ${g.conseils && g.conseils.length ? `<section><h2>Nos conseils</h2><ul class="conseils">${g.conseils.map(c => `<li>${esc(c)}</li>`).join("")}</ul></section>` : ""}
+</article>
+${autres.length ? `<section><h2>D'autres guides</h2><ul class="cards">${autres.map(carteGuide).join("")}</ul></section>` : ""}
+`;
+  const ld = {
+    "@context": "https://schema.org", "@type": "Article", headline: g.titre, description: g.court,
+    dateModified: g.maj, inLanguage: "fr", author: { "@type": "Organization", name: "Cinemap", url: SITE },
+    mainEntityOfPage: `${SITE}/guides/${g.slug}/`,
+  };
+  return page({ titre: `${g.titre} | Cinemap`, description: coupe(g.court, 158), chemin: `/guides/${g.slug}/`, contenu, donneesStructurees: [ld, breadcrumbLd(crumbs)], ads: ctx.ads });
+}
+
+const carteGuide = g => `<li><a href="/guides/${g.slug}/"><span class="t">${esc(g.titre)}</span><span class="s">${esc(g.court)}</span></a></li>`;
+
+function pageGuides(ctx) {
+  const crumbs = [["Cinemap", "/"], ["Guides", null]];
+  const contenu = `
+${fil(crumbs)}
+<p class="eyebrow">Guides</p>
+<h1>Les guides des lieux de tournage</h1>
+<p class="lede">Des parcours écrits pour visiter les décors de films : ce que l'on voit sur place, comment y aller, et le bon moment pour la photo. Chaque guide s'appuie sur les lieux épinglés par la communauté Cinemap.</p>
+<ul class="cards">${GUIDES.map(carteGuide).join("")}</ul>
+<p class="muted">Une ville ou un film que tu aimerais voir en guide ? <a href="/#contact">Écris-nous</a>.</p>
+`;
+  return page({ titre: "Guides des lieux de tournage de films | Cinemap", description: "Parcours et conseils pour visiter les lieux de tournage de films célèbres à Paris, Rome et dans le monde.", chemin: "/guides/", contenu, donneesStructurees: [breadcrumbLd(crumbs)], ads: ctx.ads });
+}
+
+function pageAPropos(ctx) {
+  const crumbs = [["Cinemap", "/"], ["À propos", null]];
+  const nbPhotos = ctx.nbPhotos;
+  const contenu = `
+${fil(crumbs)}
+<article class="apropos">
+  <p class="eyebrow">À propos</p>
+  <h1>Cinemap, la carte des lieux de tournage</h1>
+  <p class="lede">Cinemap rassemble sur une même carte les lieux où les films ont été tournés : le café d'Amélie Poulain, les marches de Rocky, la fontaine de « La Dolce Vita »… Chaque lieu est épinglé par un passionné, avec la scène, l'adresse et des photos pour comparer le film et le lieu aujourd'hui.</p>
+
+  <h2>Pourquoi ce site</h2>
+  <p>Tout est parti d'une envie simple : en voyage ou au coin de sa rue, savoir quel film a été tourné ici. Les informations existent, mais elles sont éparpillées entre forums, articles et vidéos. Cinemap les réunit au même endroit, sur une carte que l'on peut consulter avant de partir ou sur place, depuis son téléphone.</p>
+  <p>Cinemap est un projet indépendant, lancé en 2026 par Théo Riboulet, passionné de cinéma basé en région parisienne.</p>
+
+  <h2>Comment ça marche</h2>
+  <ul class="conseils">
+    <li><strong>Une carte ouverte à tous.</strong> N'importe qui peut épingler un lieu de tournage : le film, la scène, l'adresse exacte. Pas besoin de créer un compte, un simple pseudo suffit.</li>
+    <li><strong>Le film et aujourd'hui.</strong> Sur chaque lieu, les visiteurs ajoutent une capture du film et leur propre photo du lieu actuel. Un curseur permet de passer de l'un à l'autre, et chaque visiteur peut ajouter sa photo, même s'il y en a déjà.</li>
+    <li><strong>Une modération par la communauté.</strong> Une erreur, un doublon, une photo qui n'a rien à faire là ? Tout le monde peut proposer une note. Quand assez de membres la jugent utile, elle s'applique et le contenu est corrigé ou retiré.</li>
+    <li><strong>Des pages et des guides.</strong> Chaque lieu, film et ville a sa page, et nos <a href="/guides/">guides</a> proposent des parcours pour visiter les décors.</li>
+  </ul>
+
+  <h2>Cinemap en chiffres</h2>
+  <p>${ctx.lieux.length} lieux de tournage, ${ctx.nbFilms} films, ${ctx.nbVilles} villes et ${nbPhotos} photos partagées à ce jour. La carte grandit chaque semaine grâce aux contributions.</p>
+
+  <h2>Participer</h2>
+  <p>Tu connais un lieu de tournage ? <a href="/">Ouvre la carte</a> et épingle-le. Tu es passé devant un décor déjà présent ? Ajoute ta photo sur sa fiche. Et pour découvrir un nouveau lieu chaque jour, suis Cinemap sur TikTok : <a href="https://www.tiktok.com/@cinemap.work" rel="noopener">@cinemap.work</a>.</p>
+
+  <h2>Nous contacter</h2>
+  <p>Une question, une suggestion, un partenariat ? Utilise <a href="/#contact">le formulaire de contact</a> du site. Les informations sur les données personnelles sont détaillées dans la page <a href="/confidentialite.html">Confidentialité et mentions légales</a>.</p>
+</article>
+`;
+  const ld = { "@context": "https://schema.org", "@type": "AboutPage", name: "À propos de Cinemap", url: `${SITE}/a-propos/`, about: { "@type": "WebSite", name: "Cinemap", url: SITE } };
+  return page({ titre: "À propos de Cinemap, la carte communautaire des lieux de tournage", description: "Qui est derrière Cinemap, comment fonctionne la carte communautaire des lieux de tournage et comment participer.", chemin: "/a-propos/", contenu, donneesStructurees: [ld, breadcrumbLd(crumbs)], ads: ctx.ads });
+}
+
 const page404 = ctx => page({ titre: "Page introuvable | Cinemap", description: "Cette page n'existe pas ou plus.", chemin: "/404.html", contenu: `<h1>Page introuvable</h1><p class="lede">Ce lieu a peut-être été retiré ou renommé.</p><p class="actions"><a class="btn primary" href="/">Retour à la carte</a><a class="btn" href="/lieux/">Tous les lieux</a></p>`, ads: null });
 
 /* ---------- Construction ---------- */
@@ -240,6 +340,8 @@ async function main() {
     photoUrl: chemin => `${cfg.url}/storage/v1/object/public/photos/${chemin.split("/").map(encodeURIComponent).join("/")}`,
     photosDe: id => (data.photos || []).filter(p => p.lieu_id === id).sort((a, b) => (b.cree || "").localeCompare(a.cree || "")),
     pseudo: id => profils[id] || "un membre",
+    guidesDe: id => GUIDES.filter(g => g.etapes.some(e => e.id === id)),
+    nbPhotos: (data.photos || []).filter(p => lieux.some(l => l.id === p.lieu_id)).length,
   };
 
   await rm(OUT, { recursive: true, force: true });
@@ -264,6 +366,10 @@ async function main() {
   for (const [s, l] of parFilm) { await ecrire(`film/${s}`, pageFilm(l, ctx)); urls.push({ loc: `/film/${s}/`, lastmod: derniere(l) }); }
   for (const [s, l] of parVille) { await ecrire(`ville/${s}`, pageVille(l, ctx)); urls.push({ loc: `/ville/${s}/`, lastmod: derniere(l) }); }
   await ecrire("lieux", pageIndex(ctx, parFilm, parVille));
+  ctx.nbFilms = parFilm.size; ctx.nbVilles = parVille.size;
+  await ecrire("a-propos", pageAPropos(ctx)); urls.push({ loc: "/a-propos/", lastmod: null });
+  await ecrire("guides", pageGuides(ctx)); urls.push({ loc: "/guides/", lastmod: GUIDES.map(g => g.maj).sort().pop() });
+  for (const g of GUIDES) { await ecrire(`guides/${g.slug}`, pageGuide(g, ctx)); urls.push({ loc: `/guides/${g.slug}/`, lastmod: g.maj }); }
   await writeFile(join(OUT, "404.html"), page404(ctx));
 
   const jour = iso => (iso || new Date().toISOString()).slice(0, 10);

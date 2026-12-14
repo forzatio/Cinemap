@@ -67,3 +67,21 @@ article.lieu { display: grid; gap: 12px; }
 
 .foot { border-top: 1px solid var(--line); padding: 18px 20px 28px; color: var(--muted); font-size: 14px; display: grid; gap: 6px; justify-items: center; text-align: center; }
 .foot a { color: var(--muted); }
+
+/* Galerie des visiteurs */
+.photos.mini { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+
+/* Guides et À propos */
+.top nav { flex-wrap: wrap; gap: 6px 18px; }
+article.guide, article.apropos { display: grid; gap: 14px; }
+.sommaire { margin: 4px 0 0; padding-left: 22px; display: grid; gap: 4px; font-family: var(--font-mono); font-size: 14px; }
+.etape { display: grid; gap: 12px; padding-top: 22px; border-top: 1px solid var(--line); }
+.etape h2 { margin: 0; }
+.etape h2 a { color: var(--ink); text-decoration: none; }
+.etape h2 a:hover { color: var(--accent); }
+figure.une { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+figure.une img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+figure.une figcaption { font: 500 12px/1.6 var(--font-mono); letter-spacing: .04em; color: var(--muted); padding: 6px 10px; }
+.pratique { border-left: 3px solid var(--accent); background: var(--panel); padding: 10px 14px; border-radius: 0 6px 6px 0; font-size: 15px; }
+.pratique strong { display: block; font: 500 11px/1.6 var(--font-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--accent); }
+.conseils { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 65ch; }

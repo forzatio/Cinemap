@@ -481,6 +481,9 @@
   }
 
   /* ---------- Photos ---------- */
+  // Plusieurs photos par lieu : chaque visiteur peut ajouter ses captures du film et ses photos d'aujourd'hui.
+  // Le comparateur montre une paire ; la galerie liste toutes les photos avec leur auteur.
+  const MAX_ENVOI = 5;
   function buildPhotos(d) {
     if (pairFor !== d.id) { pairFor = d.id; pairSel = {}; compareX = 50; }
     const sec = el("section", "photos");
@@ -488,6 +491,7 @@
     const all = photosOf(d.id);
     const pick = kind => all.find(p => p.id === pairSel[kind] && p.type === kind) || all.find(p => p.type === kind);
     const pf = pick("film"), pn = pick("aujourdhui");
+    const credit = p => `${KIND[p.type]} · ${pseudo(p.auteur)}`;
 
     if (pf && pn) {
       const c = el("div", "compare"); c.style.setProperty("--x", compareX + "%");
@@ -497,62 +501,80 @@
       range.setAttribute("aria-label", "Comparer la scène du film et le lieu aujourd'hui");
       range.oninput = () => { compareX = +range.value; c.style.setProperty("--x", compareX + "%"); };
       c.append(bottom, top, el("div", "handle"), el("span", "tag l", "Film"), el("span", "tag r", "Aujourd'hui"), range);
-      sec.append(c, el("p", "small", "Glisse le curseur pour passer du film au lieu actuel."));
+      sec.append(c, el("p", "small", `Glisse le curseur pour passer du film au lieu actuel. Photo d'aujourd'hui : ${pseudo(pn.auteur)}.`));
     } else if (pf || pn) {
       const p = pf || pn, c = el("div", "compare");
       const im = el("img"); im.src = photoUrl(p.chemin); im.alt = `${d.lieu} (${KIND[p.type]})`;
       c.append(im, el("span", "tag l", KIND[p.type]));
       sec.append(c, el("p", "small", pf ? "Ajoute une photo du lieu aujourd'hui pour comparer avec le film." : "Ajoute une capture du film pour comparer avec le lieu actuel."));
     } else {
-      sec.append(el("div", "empty-photo", "Pas encore de photo. Ajoute une capture du film et une photo du lieu aujourd'hui pour les comparer."));
-    }
-
-    if (all.length > 1) {
-      const th = el("div", "thumbs");
-      for (const p of all) {
-        const b = el("button"); b.type = "button"; b.className = (p === pf || p === pn) ? "on" : "";
-        b.setAttribute("aria-label", `Afficher cette photo (${KIND[p.type]})`);
-        const im = el("img"); im.src = photoUrl(p.chemin); im.alt = ""; im.loading = "lazy";
-        b.append(im, el("span", "k", KIND[p.type]));
-        b.onclick = () => { pairSel[p.type] = p.id; openDetail(d.id, false); };
-        th.append(b);
-      }
-      sec.append(th);
+      sec.append(el("div", "empty-photo", "Pas encore de photo. Ajoute une capture du film et ta photo du lieu aujourd'hui pour les comparer."));
     }
 
     const msg = el("p", "err"); msg.setAttribute("role", "alert");
+
+    if (all.length) {
+      const nbVisiteurs = new Set(all.filter(p => p.type === "aujourdhui").map(p => p.auteur)).size;
+      sec.append(el("h3", null, `Photos de la communauté (${all.length})`));
+      if (nbVisiteurs > 1) sec.append(el("p", "small", `${nbVisiteurs} visiteurs ont photographié ce lieu. Touche une photo pour l'afficher dans le comparateur.`));
+      const g = el("div", "gallery");
+      for (const p of all) {
+        const fig = el("figure"); if (p === pf || p === pn) fig.className = "on";
+        const b = el("button"); b.type = "button";
+        b.setAttribute("aria-label", `Afficher dans le comparateur : ${credit(p)}`);
+        const im = el("img"); im.src = photoUrl(p.chemin); im.alt = ""; im.loading = "lazy";
+        b.append(im, el("span", "k", KIND[p.type]));
+        b.onclick = () => { pairSel[p.type] = p.id; openDetail(d.id, false); };
+        const cap = el("figcaption"); cap.append(el("span", null, `${pseudo(p.auteur)} · ${(p.cree || "").slice(0, 10).split("-").reverse().join("/")}`));
+        if (me && (p.auteur === me || isAdmin)) {
+          const rm = el("button", "linkbtn", "Supprimer"); rm.type = "button";
+          rm.setAttribute("aria-label", `Supprimer cette photo (${credit(p)})`);
+          rm.onclick = async () => {
+            if (rm.dataset.confirm !== "1") { rm.dataset.confirm = "1"; rm.textContent = "Confirmer ?"; return; }
+            rm.disabled = true;
+            if (await purgePhoto(p)) { if (pairSel[p.type] === p.id) delete pairSel[p.type]; await reload(); }
+            else { rm.disabled = false; rm.textContent = "Échec, réessayer"; }
+          };
+          cap.append(rm);
+        }
+        fig.append(b, cap); g.append(fig);
+      }
+      sec.append(g);
+    }
+
     const tools = el("div", "photo-tools");
     if (me) {
       const up = el("div", "uploads");
-      for (const kind of ["film", "aujourdhui"]) {
-        const text = kind === "film" ? "+ Capture du film" : "+ Photo d'aujourd'hui";
-        const lab = el("label", "btn", text);
-        const inp = el("input"); inp.type = "file"; inp.accept = "image/jpeg,image/png,image/webp"; inp.id = "up-" + kind;
+      for (const kind of ["aujourdhui", "film"]) {
+        const text = kind === "film" ? "+ Capture du film" : "+ Ma photo d'aujourd'hui";
+        const lab = el("label", "btn" + (kind === "aujourdhui" ? " primary" : ""), text);
+        const inp = el("input"); inp.type = "file"; inp.multiple = true; inp.accept = "image/jpeg,image/png,image/webp"; inp.id = "up-" + kind;
         inp.onchange = async () => {
-          const f = inp.files && inp.files[0]; if (!f) return;
-          lab.firstChild.textContent = "Envoi…"; msg.textContent = "";
-          try { const pid = await uploadPhoto(d.id, kind, f); pairSel[kind] = pid; await reload(); }
-          catch (e) { msg.textContent = e.message || "L'envoi a échoué."; lab.firstChild.textContent = text; }
+          const fs = [...(inp.files || [])]; if (!fs.length) return;
+          msg.textContent = "";
+          if (fs.length > MAX_ENVOI) msg.textContent = `${MAX_ENVOI} photos maximum par envoi : seules les ${MAX_ENVOI} premières sont envoyées.`;
+          let derniere = null, echec = "";
+          const lot = fs.slice(0, MAX_ENVOI);
+          for (let i = 0; i < lot.length; i++) {
+            lab.firstChild.textContent = lot.length > 1 ? `Envoi ${i + 1}/${lot.length}…` : "Envoi…";
+            try { derniere = await uploadPhoto(d.id, kind, lot[i]); }
+            catch (e) { echec = e.message || "L'envoi a échoué."; if (/Limite/.test(echec)) break; }
+          }
+          if (derniere) { pairSel[kind] = derniere; await reload(); }
+          if (echec) { const m = document.querySelector("#detail .photos .err") || msg; m.textContent = echec; }
+          lab.firstChild.textContent = text;
         };
         lab.append(inp); up.append(lab);
       }
       tools.append(up);
     } else {
-      const cta = el("button", "btn", "+ Ajouter une photo"); cta.type = "button";
+      const cta = el("button", "btn", "+ Ajouter mes photos"); cta.type = "button";
       cta.onclick = () => needIdentity("Choisis un pseudo pour ajouter tes photos.", () => openDetail(d.id, false)); tools.append(cta);
     }
-    for (const target of [pf, pn].filter(Boolean).filter(p => me && (p.auteur === me || isAdmin))) {
-      const rm = el("button", "linkbtn", target.type === "film" ? "Retirer la capture du film" : "Retirer la photo d'aujourd'hui"); rm.type = "button";
-      rm.onclick = async () => {
-        if (rm.dataset.confirm !== "1") { rm.dataset.confirm = "1"; rm.textContent = "Confirmer la suppression"; return; }
-        rm.disabled = true;
-        if (await purgePhoto(target)) { delete pairSel[target.type]; await reload(); }
-        else { rm.disabled = false; rm.textContent = "Échec, réessayer"; }
-      };
-      tools.append(rm);
-    }
     sec.append(tools, msg);
-    if (me) sec.append(el("p", "small", "Partage uniquement des images que tu as le droit de diffuser. Les photos sont réduites à 1600 px avant l'envoi."));
+    sec.append(el("p", "small", me
+      ? `Tu es passé par là ? Ajoute ta propre photo, même s'il y en a déjà : jusqu'à ${MAX_ENVOI} à la fois. Partage uniquement des images que tu as le droit de diffuser ; elles sont réduites à 1600 px avant l'envoi.`
+      : "Tu es passé par là ? Ajoute ta propre photo du lieu, même s'il y en a déjà."));
     return sec;
   }
 
@@ -972,6 +994,7 @@
       await applySession(s);
       const m = location.hash.match(/^#lieu-([0-9a-f-]{36})$/);
       if (first && m && lieux.some(l => l.id === m[1])) openDetail(m[1], true);
+      else if (first && location.hash === "#contact") $("contactBtn").click();
     }, 0);
   });
   // Rafraîchit les données quand on revient sur l'onglet
