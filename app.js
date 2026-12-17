@@ -437,6 +437,8 @@
     box.replaceChildren(back, h2, slate);
     if (hiddenL.has(d.id)) box.append(el("p", "err", "Ce lieu a été retiré par la communauté : seuls les administrateurs le voient."));
     if (d.scene) box.append(el("p", "scene", d.scene));
+    if (d.recit) { const r = el("div", "recit"); for (const para of d.recit.split(/\n{2,}|\n/).filter(Boolean)) r.append(el("p", null, para)); box.append(r); }
+    if (d.acces) { const a = el("p", "acces"); a.append(el("strong", null, "En pratique"), document.createTextNode(d.acces)); box.append(a); }
     box.append(buildPhotos(d));
     const pf = pubPourFiche(d.id); if (pf) box.append(pf);
     box.append(buildNotes(d), links);
@@ -444,6 +446,9 @@
     box.append(el("p", "by", d.auteur ? "Épinglé par " + pseudo(d.auteur) : "Lieu de départ de la carte"));
 
     if (me && (d.auteur === me || isAdmin)) {
+      const ed = el("button", "btn", d.recit ? "Modifier la fiche" : "Compléter la fiche : raconte ce lieu"); ed.type = "button"; ed.style.justifySelf = "start";
+      ed.onclick = () => editLieu(d);
+      box.append(ed);
       const del = el("button", "btn danger", "Retirer ce lieu"); del.type = "button"; del.style.justifySelf = "start";
       del.onclick = async () => {
         if (del.dataset.confirm !== "1") { del.dataset.confirm = "1"; del.textContent = "Confirmer la suppression"; return; }
@@ -616,12 +621,32 @@
   }
   $("fCoords").addEventListener("input", e => { const c = parseCoords(e.target.value); if (c) setDraft(c[0], c[1], false); });
 
+  // Le formulaire sert à épingler un nouveau lieu ou à compléter un lieu existant (auteur ou admin).
+  let editId = null;
+  function modeForm(edition) {
+    $("fTitle").textContent = edition ? "Compléter ce lieu" : "Nouveau lieu";
+    $("fSave").textContent = edition ? "Enregistrer" : "Épingler";
+    $("fFiles").hidden = !!edition;
+  }
   $("addBtn").onclick = () => {
     if (!me) { needIdentity("Choisis un pseudo pour épingler ton premier lieu.", () => $("addBtn").click()); return; }
+    editId = null; modeForm(false);
     selected = null; form.reset(); $("fErr").textContent = ""; $("fGeoRes").replaceChildren(); clearDraft();
     show("vForm"); setPicking(true); refreshMap(); $("fGeo").focus();
   };
-  $("fCancel").onclick = () => { setPicking(false); clearDraft(); show("vList"); renderList(); };
+  function editLieu(d) {
+    editId = d.id; modeForm(true);
+    form.reset(); $("fErr").textContent = ""; $("fGeoRes").replaceChildren();
+    const set = (id, v) => { $(id).value = v == null ? "" : v; };
+    set("fFilm", d.film); set("fAnnee", d.annee); set("fReal", d.realisateur); set("fLieu", d.lieu);
+    set("fVille", d.ville); set("fPays", d.pays); set("fScene", d.scene); set("fRecit", d.recit); set("fAcces", d.acces);
+    set("fCoords", `${d.lat}, ${d.lng}`); setDraft(+d.lat, +d.lng, false);
+    show("vForm"); setPicking(true); refreshMap(); $("fRecit").focus();
+  }
+  $("fCancel").onclick = () => {
+    setPicking(false); clearDraft();
+    if (editId) { const id = editId; editId = null; modeForm(false); openDetail(id, false); } else { show("vList"); renderList(); }
+  };
 
   // Recherche d'adresse : Nominatim (OpenStreetMap), une requête par clic
   async function geocode() {
@@ -660,10 +685,23 @@
     if (annee && !/^(18|19|20)\d\d$/.test(annee)) { err.textContent = "L'année doit comporter 4 chiffres, ex. 2001."; return; }
     err.textContent = "";
     const btn = $("fSave"); btn.disabled = true; btn.textContent = "Envoi…";
+    if (editId) {
+      const { error } = await sb.from("lieux").update({
+        film: v("fFilm"), annee: annee ? +annee : null, realisateur: v("fReal") || null,
+        lieu: v("fLieu"), ville: v("fVille") || null, pays: v("fPays") || null, scene: v("fScene") || null,
+        recit: v("fRecit") || null, acces: v("fAcces") || null, lat: c[0], lng: c[1], modifie: new Date().toISOString(),
+      }).eq("id", editId);
+      btn.disabled = false; modeForm(true);
+      if (error) { err.textContent = "L'enregistrement a échoué. Vérifie les champs et réessaie."; return; }
+      const id = editId; editId = null; modeForm(false);
+      setPicking(false); clearDraft(); await loadAll(); openDetail(id, true);
+      return;
+    }
     try {
       const { data, error } = await sb.from("lieux").insert({
         film: v("fFilm"), annee: annee ? +annee : null, realisateur: v("fReal") || null,
         lieu: v("fLieu"), ville: v("fVille") || null, pays: v("fPays") || null, scene: v("fScene") || null,
+        recit: v("fRecit") || null, acces: v("fAcces") || null,
         lat: c[0], lng: c[1], auteur: me,
       }).select().single();
       if (error) throw error;

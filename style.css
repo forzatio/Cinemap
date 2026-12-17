@@ -284,3 +284,17 @@ header { flex-wrap: wrap; }
 .affil { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .foot { margin: 0; padding: 8px 16px 12px; font-size: 12px; }
 .foot a { color: var(--muted); }
+
+/* Récit et infos pratiques sur la fiche */
+.detail .recit { display: grid; gap: 8px; font-size: 14px; line-height: 1.6; }
+.detail .recit p { margin: 0; }
+.detail .acces { margin: 0; font-size: 13px; line-height: 1.5; border-left: 3px solid var(--accent); padding: 6px 10px; background: var(--bg); border-radius: 0 6px 6px 0; }
+.detail .acces strong { display: block; font: 500 10px/1.6 var(--font-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--accent); }
+
+/* Bloc de présentation sous la liste (lisible par les moteurs de recherche) */
+.accueil { padding: 14px 16px 4px; border-top: 1px solid var(--line); display: grid; gap: 6px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.accueil h2 { margin: 0; font-size: 15px; color: var(--ink); }
+.accueil h3 { margin: 6px 0 0; font: 500 10px/1.6 var(--font-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--accent); }
+.accueil p, .accueil ul { margin: 0; }
+.accueil ul { padding-left: 16px; display: grid; gap: 2px; }
+.accueil a { color: var(--ink); }

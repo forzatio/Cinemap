@@ -60,7 +60,7 @@ const beacon = token => token && /^[a-f0-9]{32}$/i.test(token)
   ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${token}"}'></script>`
   : "";
 
-function page({ titre, description, chemin, image, contenu, donneesStructurees = [], ads }) {
+function page({ titre, description, chemin, image, contenu, donneesStructurees = [], ads, noindex = false }) {
   const url = SITE + chemin;
   const img = image || `${SITE}/og.png`;
   return `<!DOCTYPE html>
@@ -71,6 +71,8 @@ function page({ titre, description, chemin, image, contenu, donneesStructurees =
 <title>${esc(titre)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${url}">
+${noindex ? `<meta name="robots" content="noindex, follow">
+` : ""}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Cinemap">
 <meta property="og:locale" content="fr_FR">
@@ -109,9 +111,20 @@ const breadcrumbLd = items => ({
   "@context": "https://schema.org", "@type": "BreadcrumbList",
   itemListElement: items.map(([t, h], i) => ({ "@type": "ListItem", position: i + 1, name: t, ...(h ? { item: SITE + h } : {}) })),
 });
-const carteLieu = d => `<li><a href="/lieu/${lieuSlug(d)}/"><span class="t">${esc(d.lieu)}</span><span class="s">${esc(d.film)}${d.annee ? ` (${d.annee})` : ""} · ${esc([d.ville, d.pays].filter(Boolean).join(", "))}</span></a></li>`;
+const carteLieu = (d, extra) => `<li><a href="/lieu/${lieuSlug(d)}/"><span class="t">${esc(d.lieu)}</span><span class="s">${esc(d.film)}${d.annee ? ` (${d.annee})` : ""} · ${esc([d.ville, d.pays].filter(Boolean).join(", "))}${extra ? ` · ${esc(extra)}` : ""}</span></a></li>`;
 
 /* ---------- Pages ---------- */
+// Distance à vol d'oiseau en km (formule de haversine)
+const distanceKm = (a, b) => {
+  const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+};
+const fmtKm = km => km < 1 ? `${Math.round(km * 1000 / 50) * 50 || 50} m` : `${km < 10 ? km.toFixed(1).replace(".", ",") : Math.round(km)} km`;
+// Une page sans scène, sans récit et sans photo n'apporte rien à Google : elle reste hors index tant qu'elle n'est pas complétée.
+const lieuIndexable = (d, ctx) => !!(d.scene || d.recit || ctx.photosDe(d.id).length);
+const paras = t => (t || "").split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join("\n  ");
+
 function pageLieu(d, ctx) {
   const ps = ctx.photosDe(d.id);
   const pf = ps.find(p => p.type === "film"), pn = ps.find(p => p.type === "aujourdhui");
@@ -127,7 +140,9 @@ function pageLieu(d, ctx) {
   crumbs.push([d.lieu, null]);
 
   const memeFilm = ctx.lieux.filter(x => x.id !== d.id && filmSlug(x) === filmSlug(d));
-  const memeVille = ctx.lieux.filter(x => x.id !== d.id && d.ville && villeSlug(x) === villeSlug(d)).slice(0, 12);
+  const proches = ctx.lieux.filter(x => x.id !== d.id && !memeFilm.includes(x))
+    .map(x => ({ x, km: distanceKm(d, x) })).filter(o => o.km <= 60).sort((a, b) => a.km - b.km).slice(0, 6);
+  const procheTxt = proches.length ? ` Le lieu de tournage le plus proche sur Cinemap est ${proches[0].x.lieu} (« ${proches[0].x.film} »), à ${fmtKm(proches[0].km)}.` : "";
   const figure = (p, i) => `<figure><img src="${ctx.photoUrl(p.chemin)}" alt="${esc(p.type === "film" ? `${d.lieu} dans ${d.film}` : `${d.lieu} aujourd'hui, photo de ${ctx.pseudo(p.auteur)}`)}" loading="lazy" width="800" height="500"><figcaption>${p.type === "film" ? "Dans le film" : "Aujourd'hui"} · ${esc(ctx.pseudo(p.auteur))}</figcaption></figure>`;
   const photosHtml = [pf, pn].filter(Boolean).map(figure).join("");
   const autres = ps.filter(p => p !== pf && p !== pn);
@@ -153,26 +168,29 @@ ${fil(crumbs)}
   </dl></div>
   <h2>La scène</h2>
   <p>${esc(intro)}</p>
+  ${d.recit ? `<h2>Le lieu</h2>
+  ${paras(d.recit)}` : ""}
   ${photosHtml ? `<h2>Le film et aujourd'hui</h2><div class="photos">${photosHtml}</div>` : `<p class="muted">Pas encore de photo de ce lieu. Tu y es allé ? <a href="/#lieu-${d.id}">Ajoute la tienne sur la carte</a>.</p>`}
   ${galerieHtml}
   <h2>S'y rendre</h2>
-  <p>${esc(lieuComplet)}.</p>
+  <p>${esc(lieuComplet)}.${esc(procheTxt)}</p>
+  ${d.acces ? `<p class="pratique"><strong>En pratique</strong> ${esc(d.acces)}</p>` : ""}
   <p class="actions"><a class="btn primary" href="/#lieu-${d.id}">Voir sur la carte Cinemap</a><a class="btn" href="${iti}" rel="noopener">Itinéraire</a><a class="btn" href="${osm}" rel="noopener">OpenStreetMap</a></p>
   ${guides.length ? `<p>À découvrir aussi dans ${guides.map(g => `le guide <a href="/guides/${g.slug}/">${esc(g.titre)}</a>`).join(" et ")}.</p>` : ""}
   ${d.auteur ? `<p class="muted">Lieu ajouté par ${esc(ctx.pseudo(d.auteur))}.</p>` : ""}
 </article>
 ${memeFilm.length ? `<section><h2>Autres lieux de tournage de « ${esc(d.film)} »</h2><ul class="cards">${memeFilm.map(carteLieu).join("")}</ul></section>` : ""}
-${memeVille.length ? `<section><h2>Autres lieux de tournage à ${esc(d.ville)}</h2><ul class="cards">${memeVille.map(carteLieu).join("")}</ul></section>` : ""}
+${proches.length ? `<section><h2>Lieux de tournage à proximité</h2><ul class="cards">${proches.map(o => carteLieu(o.x, `à ${fmtKm(o.km)}`)).join("")}</ul></section>` : ""}
 `;
   const place = {
     "@context": "https://schema.org", "@type": "TouristAttraction",
-    name: d.lieu, description: intro, url: `${SITE}/lieu/${lieuSlug(d)}/`,
+    name: d.lieu, description: d.recit ? coupe(`${intro} ${d.recit}`, 500) : intro, url: `${SITE}/lieu/${lieuSlug(d)}/`,
     geo: { "@type": "GeoCoordinates", latitude: +d.lat, longitude: +d.lng },
     address: { "@type": "PostalAddress", ...(d.ville ? { addressLocality: d.ville } : {}), ...(d.pays ? { addressCountry: d.pays } : {}) },
     ...(ps.length ? { image: ps.slice(0, 10).map(p => ctx.photoUrl(p.chemin)) } : {}),
     subjectOf: { "@type": "Movie", name: d.film, ...(d.annee ? { dateCreated: String(d.annee) } : {}), ...(d.realisateur ? { director: { "@type": "Person", name: d.realisateur } } : {}) },
   };
-  return page({ titre, description, chemin: `/lieu/${lieuSlug(d)}/`, image: pf ? ctx.photoUrl(pf.chemin) : pn ? ctx.photoUrl(pn.chemin) : null, contenu, donneesStructurees: [place, breadcrumbLd(crumbs)], ads: ctx.ads });
+  return page({ titre, description, chemin: `/lieu/${lieuSlug(d)}/`, image: pf ? ctx.photoUrl(pf.chemin) : pn ? ctx.photoUrl(pn.chemin) : null, contenu, donneesStructurees: [place, breadcrumbLd(crumbs)], ads: ctx.ads, noindex: !lieuIndexable(d, ctx) });
 }
 
 function pageFilm(liste, ctx) {
@@ -191,7 +209,7 @@ ${fil(crumbs)}
 <p class="actions"><a class="btn primary" href="/#lieu-${d.id}">Voir sur la carte</a></p>
 `;
   const movie = { "@context": "https://schema.org", "@type": "Movie", name: d.film, ...(d.annee ? { dateCreated: String(d.annee) } : {}), ...(d.realisateur ? { director: { "@type": "Person", name: d.realisateur } } : {}) };
-  return page({ titre, description, chemin: `/film/${filmSlug(d)}/`, contenu, donneesStructurees: [movie, breadcrumbLd(crumbs)], ads: ctx.ads });
+  return page({ titre, description, chemin: `/film/${filmSlug(d)}/`, contenu, donneesStructurees: [movie, breadcrumbLd(crumbs)], ads: ctx.ads, noindex: liste.length < 2 });
 }
 
 function pageVille(liste, ctx) {
@@ -208,7 +226,7 @@ ${fil(crumbs)}
 <ul class="cards">${liste.sort((a, b) => fr(a.film, b.film)).map(carteLieu).join("")}</ul>
 <p class="actions"><a class="btn primary" href="/#lieu-${d.id}">Voir sur la carte</a></p>
 `;
-  return page({ titre, description, chemin: `/ville/${villeSlug(d)}/`, contenu, donneesStructurees: [breadcrumbLd(crumbs)], ads: ctx.ads });
+  return page({ titre, description, chemin: `/ville/${villeSlug(d)}/`, contenu, donneesStructurees: [breadcrumbLd(crumbs)], ads: ctx.ads, noindex: liste.length < 2 });
 }
 
 function pageIndex(ctx, parFilm, parVille) {
@@ -356,15 +374,36 @@ async function main() {
     }
   }
 
+  // Page d'accueil : un bloc de texte et de liens lisible sans JavaScript, sous la liste des lieux.
+  {
+    const p = join(OUT, "index.html");
+    const recents = [...lieux].filter(d => lieuIndexable(d, ctx)).sort((a, b) => (b.cree || "").localeCompare(a.cree || "")).slice(0, 6);
+    const villes = [...new Set(lieux.map(d => d.ville).filter(Boolean))];
+    const bloc = `<section class="accueil" aria-label="Présentation de Cinemap">
+        <h2>La carte des lieux de tournage</h2>
+        <p>Cinemap réunit sur une carte les lieux où les films ont été tournés, épinglés par des passionnés : la scène, l'adresse et des photos pour comparer le film et le lieu aujourd'hui. ${lieux.length} lieux dans ${villes.length} villes pour l'instant, de Paris à Tokyo.</p>
+        <h3>Les guides</h3>
+        <ul>${GUIDES.map(g => `<li><a href="/guides/${g.slug}/">${esc(g.titre)}</a></li>`).join("")}</ul>
+        <h3>Derniers lieux ajoutés</h3>
+        <ul>${recents.map(d => `<li><a href="/lieu/${lieuSlug(d)}/">${esc(d.lieu)}</a> · « ${esc(d.film)} »</li>`).join("")}</ul>
+      </section>`;
+    const ld = jsonld({ "@context": "https://schema.org", "@graph": [
+      { "@type": "WebSite", "@id": `${SITE}/#site`, name: "Cinemap", url: `${SITE}/`, inLanguage: "fr", description: "La carte communautaire des lieux de tournage de films." },
+      { "@type": "Organization", "@id": `${SITE}/#org`, name: "Cinemap", url: `${SITE}/`, logo: `${SITE}/og.png`, sameAs: ["https://www.tiktok.com/@cinemap.work"] },
+    ] });
+    await writeFile(p, (await readFile(p, "utf8")).replace("<!--ACCUEIL-->", bloc).replace("</head>", `${ld}\n</head>`));
+  }
+
   const ecrire = async (chemin, html) => { const dir = join(OUT, chemin); await mkdir(dir, { recursive: true }); await writeFile(join(dir, "index.html"), html); };
   const urls = [{ loc: "/", lastmod: null }, { loc: "/lieux/", lastmod: null }];
-  const derniere = l => l.map(x => x.cree).sort().pop();
+  const derniere = l => l.map(x => x.modifie || x.cree).sort().pop();
 
-  for (const d of lieux) { await ecrire(`lieu/${lieuSlug(d)}`, pageLieu(d, ctx)); urls.push({ loc: `/lieu/${lieuSlug(d)}/`, lastmod: d.cree }); }
+  const maj = d => d.modifie || d.cree;
+  for (const d of lieux) { await ecrire(`lieu/${lieuSlug(d)}`, pageLieu(d, ctx)); if (lieuIndexable(d, ctx)) urls.push({ loc: `/lieu/${lieuSlug(d)}/`, lastmod: maj(d) }); }
   const grouper = (cle, filtre = () => true) => { const m = new Map(); for (const d of lieux.filter(filtre)) { const k = cle(d); if (!m.has(k)) m.set(k, []); m.get(k).push(d); } return m; };
   const parFilm = grouper(filmSlug), parVille = grouper(villeSlug, d => d.ville);
-  for (const [s, l] of parFilm) { await ecrire(`film/${s}`, pageFilm(l, ctx)); urls.push({ loc: `/film/${s}/`, lastmod: derniere(l) }); }
-  for (const [s, l] of parVille) { await ecrire(`ville/${s}`, pageVille(l, ctx)); urls.push({ loc: `/ville/${s}/`, lastmod: derniere(l) }); }
+  for (const [s, l] of parFilm) { await ecrire(`film/${s}`, pageFilm(l, ctx)); if (l.length > 1) urls.push({ loc: `/film/${s}/`, lastmod: derniere(l) }); }
+  for (const [s, l] of parVille) { await ecrire(`ville/${s}`, pageVille(l, ctx)); if (l.length > 1) urls.push({ loc: `/ville/${s}/`, lastmod: derniere(l) }); }
   await ecrire("lieux", pageIndex(ctx, parFilm, parVille));
   ctx.nbFilms = parFilm.size; ctx.nbVilles = parVille.size;
   await ecrire("a-propos", pageAPropos(ctx)); urls.push({ loc: "/a-propos/", lastmod: null });

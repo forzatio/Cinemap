@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cinemap</title>
+<title>Cinemap : la carte des lieux de tournage de films</title>
 <meta name="description" content="La carte communautaire des lieux de tournage : épingle les lieux de tes films préférés et compare la scène avec le lieu aujourd'hui.">
 <link rel="canonical" href="https://cinemap.work/">
 <meta property="og:type" content="website">
@@ -48,6 +48,7 @@
       <p class="status" id="status">Chargement des lieux…</p>
       <ol class="list" id="list"></ol>
       <div id="adListe"></div>
+      <!--ACCUEIL-->
       <p class="foot"><a href="/lieux/">Index des lieux</a> · <a href="/guides/">Guides</a> · <a href="/a-propos/">À propos</a> · <a href="confidentialite.html">Confidentialité et mentions légales</a></p>
     </section>
 
@@ -57,7 +58,7 @@
 
     <section class="view" id="vForm" aria-label="Ajouter un lieu">
       <form id="form" novalidate>
-        <h2>Nouveau lieu</h2>
+        <h2 id="fTitle">Nouveau lieu</h2>
         <p class="hint">Cherche l'adresse, clique sur la carte pour placer le pin, ou colle des coordonnées.</p>
         <div class="geo">
           <label for="fGeo" class="small">Chercher une adresse ou un monument</label>
@@ -76,7 +77,9 @@
         </div>
         <div class="field coords"><label for="fCoords">Coordonnées * (latitude, longitude)</label><input id="fCoords" required placeholder="48.8848, 2.3335"></div>
         <div class="field"><label for="fScene">La scène</label><textarea id="fScene" maxlength="600" placeholder="Que se passe-t-il ici dans le film ?"></textarea></div>
-        <div class="row">
+        <div class="field"><label for="fRecit">Raconte ce lieu <span class="small">(facultatif)</span></label><textarea id="fRecit" maxlength="3000" rows="5" placeholder="Ce qu'on y voit aujourd'hui, ce qui a changé depuis le film, une anecdote de tournage, ce que tu as ressenti sur place…"></textarea><p class="hint" id="fRecitN">Quelques phrases écrites par toi font toute la différence pour les visiteurs.</p></div>
+        <div class="field"><label for="fAcces">Infos pratiques <span class="small">(facultatif)</span></label><textarea id="fAcces" maxlength="600" rows="2" placeholder="Métro le plus proche, horaires, accès libre ou payant, propriété privée…"></textarea></div>
+        <div class="row" id="fFiles">
           <div class="field file-field"><label for="fImgFilm">Capture du film</label><input id="fImgFilm" type="file" accept="image/jpeg,image/png,image/webp"></div>
           <div class="field file-field"><label for="fImgNow">Photo d'aujourd'hui</label><input id="fImgNow" type="file" accept="image/jpeg,image/png,image/webp"></div>
         </div>
